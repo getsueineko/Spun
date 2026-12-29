@@ -11,7 +11,7 @@ Menu {
     property bool confirmDelete: false
     readonly property var radioService: pinService || library
     readonly property bool radioCandidate: !batch && (currentSong || (!!selection.type && selection.type.endsWith("songs")))
-    onOpened: { app.focusFirstMenuItem(menu); confirmDelete = false; if (radioCandidate) radioService.prepareRadio(selection, currentSong) }
+    onOpened: { app.focusFirstMenuItem(menu); confirmDelete = false; if (radioCandidate && app.ciderSupported) radioService.prepareRadio(selection, currentSong) }
     readonly property bool session: selection.type === "saved-queues"
     readonly property bool artist: selection.type === "artists"
     readonly property bool station: selection.type === "stations"
@@ -49,7 +49,7 @@ Menu {
     }
     Entry {
         objectName: "appendSavedQueueAction"
-        visible: !menu.currentSong && !!menu.pinService && (menu.batch || (!!menu.selection.type && menu.selection.type.endsWith("songs")))
+        visible: menu.app.ciderSupported && !menu.currentSong && !!menu.pinService && (menu.batch || (!!menu.selection.type && menu.selection.type.endsWith("songs")))
         text: "Add to saved queue…"; glyphName: "plus"
         enabled: menu.batch || !!menu.selection.playable
         onTriggered: menu.app.openSavedQueuePicker(menu.batch ? menu.selectionBatch : [menu.selection], menu.pinService)
@@ -68,7 +68,7 @@ Menu {
     }
     Entry {
         objectName: "songRadioAction"
-        visible: menu.radioCandidate
+        visible: menu.radioCandidate && menu.app.ciderSupported
         text: menu.radioService.radioBusy ? "Finding station…" : menu.radioService.radioAvailable ? "Start radio" : menu.radioService.radioError.length ? "Radio unavailable" : "No station for this song"
         glyphName: "disc"
         enabled: menu.radioService.radioAvailable && !menu.radioService.radioBusy && !menu.app.ciderService.controlBusy && !menu.service.busy
@@ -76,19 +76,19 @@ Menu {
         SpunToolTip { visible: parent.hovered && menu.radioService.radioError.length > 0; text: menu.radioService.radioError }
     }
     Entry {
-        objectName: "bookmarkMomentAction"; visible: menu.currentSong
+        objectName: "bookmarkMomentAction"; visible: menu.currentSong && menu.app.ciderSupported
         text: "Bookmark this moment"; glyphName: "pin"
         enabled: !menu.app.listeningService.busy && !menu.service.busy && !menu.app.ciderService.controlBusy
         onTriggered: menu.app.listeningService.addBookmark()
     }
     Entry {
-        objectName: "audioQualityAction"; visible: menu.currentSong
+        objectName: "audioQualityAction"; visible: menu.currentSong && menu.app.ciderSupported
         text: "Audio quality"; glyphName: "volume"
         onTriggered: menu.app.showAudioQuality()
     }
     Entry {
         objectName: "copySongLinkAction"
-        visible: !menu.batch && (menu.currentSong || (!!menu.selection.type && menu.selection.type.endsWith("songs")))
+        visible: !menu.batch && menu.app.ciderSupported && (menu.currentSong || (!!menu.selection.type && menu.selection.type.endsWith("songs")))
         text: "Copy song link"; glyphName: "external"
         enabled: menu.currentSong || !!menu.selection.url || !!menu.selection.catalogId || menu.selection.type === "songs"
         onTriggered: menu.currentSong ? menu.app.ciderService.copySongLink() : menu.pinService.copyLink(menu.selection)
@@ -147,31 +147,31 @@ Menu {
     }
     Entry {
         objectName: "favoriteAction"
-        visible: menu.currentSong; text: menu.service.favorite ? "Remove favorite" : "Favorite"; glyphName: "heart"
+        visible: menu.currentSong && menu.app.ciderSupported; text: menu.service.favorite ? "Remove favorite" : "Favorite"; glyphName: "heart"
         enabled: menu.service.ready && !menu.service.busy
         onTriggered: menu.service.toggleFavorite()
     }
     Entry {
-        objectName: "dislikeAction"; visible: menu.currentSong
+        objectName: "dislikeAction"; visible: menu.currentSong && menu.app.ciderSupported
         text: menu.service.disliked ? "Clear dislike" : "Suggest less like this"; glyphName: "minus"
         enabled: menu.service.ready && !menu.service.busy
         onTriggered: menu.service.toggleDislike()
     }
     Entry {
         objectName: "saveLibraryAction"
-        visible: menu.currentSong; text: menu.service.saved ? "Saved to library" : "Save to library"; glyphName: menu.service.saved ? "check" : "plus"
+        visible: menu.currentSong && menu.app.ciderSupported; text: menu.service.saved ? "Saved to library" : "Save to library"; glyphName: menu.service.saved ? "check" : "plus"
         enabled: menu.service.ready && !menu.service.busy && !menu.service.saved
         onTriggered: menu.service.save()
     }
     Entry {
         objectName: "songStatusRetry"
-        visible: menu.currentSong && !menu.service.ready
+        visible: menu.currentSong && menu.app.ciderSupported && !menu.service.ready
         text: menu.service.error.length ? "Retry song status" : "Checking song…"; glyphName: "refresh"
         enabled: menu.service.error.length > 0 && !menu.service.busy
         onTriggered: menu.service.refresh()
     }
     MenuItem {
-        visible: menu.currentSong && menu.service.error.length > 0
+        visible: menu.currentSong && menu.app.ciderSupported && menu.service.error.length > 0
         height: visible ? implicitHeight : 0
         implicitHeight: errorLabel.implicitHeight + 16
         enabled: false; background: null

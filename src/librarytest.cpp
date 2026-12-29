@@ -740,7 +740,7 @@ int exerciseLibrary(QQuickWindow *window, const QString &temp, const QString &ca
     check(browser.section()=="songs"&&list->property("count").toInt()==1,"Songs tab displays saved songs in the existing panel");
     if(!captures.isEmpty())window->grabWindow().save(captures+"/08-library-songs.png");
     browser.openLink("https://music.apple.com/ca/song/title/456");wait([&]{return !browser.busy();});QTest::qWait(150);
-    if(QGuiApplication::platformName()=="offscreen") {
+    if(QGuiApplication::platformName()=="offscreen"||QGuiApplication::platformName()=="cocoa") {
         QGuiApplication::clipboard()->setText("https://music.apple.com/ca/song/title/457");
         list->forceActiveFocus();testKeyClick(window,Qt::Key_V,Qt::ControlModifier);
         check(wait([&]{return !browser.busy();})&&browser.items().value(0).toMap()["id"]=="457","Ctrl+V opens a copied link outside text input");

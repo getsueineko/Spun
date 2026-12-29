@@ -31,6 +31,14 @@ static bool artUrl(const QUrl &url) {
          (host == "i.ytimg.com" || host.endsWith(".googleusercontent.com") ||
           host.endsWith(".ggpht.com"));
 }
+static QString canonicalBufferFile(const QTemporaryDir &directory,
+                                   const QString &candidate) {
+  const auto root = QFileInfo(directory.path()).canonicalFilePath();
+  const auto file = QFileInfo(candidate).canonicalFilePath();
+  if (root.isEmpty() || file.isEmpty() || !file.startsWith(root + '/'))
+    return {};
+  return file;
+}
 QVariantMap Youtube::cleanItem(const QVariantMap &row) {
   const auto id = row.value("id", row.value("videoId")).toString();
   const auto kind = row.value("kind", "song").toString();
@@ -599,12 +607,16 @@ void Youtube::loadCurrent() {
   if (key == m_preparedKey && m_prepared) {
     auto directory = std::move(m_prepared);
     m_preparedKey.clear();
-    const auto files = QDir(directory->path()).entryList(QDir::Files);
-    if (!files.isEmpty()) {
-      m_player.resolveExternal(
-          key, QUrl::fromLocalFile(directory->path() + "/" + files.first()));
-      m_audio = directory;
-      return;
+    const auto files = QDir(directory->path())
+                           .entryList(QDir::Files | QDir::NoSymLinks);
+    for (const auto &name : files) {
+      const auto file = canonicalBufferFile(*directory,
+                                            directory->path() + "/" + name);
+      if (!file.isEmpty()) {
+        m_player.resolveExternal(key, QUrl::fromLocalFile(file));
+        m_audio = directory;
+        return;
+      }
     }
   }
   auto directory = std::make_shared<QTemporaryDir>(QDir::tempPath() +
@@ -620,9 +632,10 @@ void Youtube::loadCurrent() {
         if (key != m_player.trackKey() || !m_enabled)
           return;
         const auto file =
-            QFileInfo(r.value("file").toString()).canonicalFilePath();
-        if (!r.value("ok").toBool() || file.isEmpty() ||
-            !file.startsWith(directory->path() + "/")) {
+            r.value("ok").toBool()
+                ? canonicalBufferFile(*directory, r.value("file").toString())
+                : QString();
+        if (file.isEmpty()) {
           m_player.failExternal(
               key, "Could not play this song anonymously. It may be "
                    "unavailable, restricted, or YouTube may need a resolver "
@@ -657,8 +670,9 @@ void Youtube::prepareNext() {
         if (!m_enabled || m_player.trackKey() != currentKey ||
             !r.value("ok").toBool())
           return;
-        auto file = QFileInfo(r.value("file").toString()).canonicalFilePath();
-        if (!file.startsWith(directory->path() + "/"))
+        const auto file =
+            canonicalBufferFile(*directory, r.value("file").toString());
+        if (file.isEmpty())
           return;
         m_preparedKey = key;
         m_prepared = directory;

@@ -304,7 +304,7 @@ Rectangle {
             selected: panel.browser.pins && panel.browser.isPinned(panel.browser.collection)
             Accessible.checkable: true; Accessible.checked: selected
             tip: selected ? "Unpin artist" : "Pin artist"
-            ink: selected ? panel.app.accent : panel.app.mutedInk
+            ink: selected ? panel.app.accentText : panel.app.mutedInk
             onClicked: panel.browser.togglePin(panel.browser.collection)
         }
         visible: panel.detail; width: parent.width; height: panel.artistPage ? 184 : 144
@@ -343,7 +343,7 @@ Rectangle {
         IconButton {
             objectName: "libraryShuffleCollection"; x: 173; y: 90
             visible: !panel.artistPage && !panel.sessionPage
-            glyphName: "shuffle"; tip: "Shuffle"; ink: panel.app.accent
+            glyphName: "shuffle"; tip: "Shuffle"; ink: panel.app.accentText
             enabled: !!panel.browser.collection.playable && !panel.browser.starting && !panel.app.ciderService.controlBusy
             onClicked: panel.browser.shuffleCollection(panel.browser.collection)
         }
@@ -394,7 +394,7 @@ Rectangle {
         visible: panel.selectionCount > 0; x: 16; y: 12; width: parent.width - 32; height: 44; radius: 22
         color: panel.app.surface; z: 3
         SpunText { x: 12; anchors.verticalCenter: parent.verticalCenter; text: panel.selectionCount + " selected"; color: panel.app.ink; font.pixelSize: SpunStyle.body }
-        IconButton { objectName: "selectedTrackActions"; x: parent.width - 84; anchors.verticalCenter: parent.verticalCenter; glyphName: "more"; tip: "Selected track actions"; ink: panel.app.accent; enabled: !panel.app.actionService.busy; onClicked: panel.showActions({}, this, true) }
+        IconButton { objectName: "selectedTrackActions"; x: parent.width - 84; anchors.verticalCenter: parent.verticalCenter; glyphName: "more"; tip: "Selected track actions"; ink: panel.app.accentText; enabled: !panel.app.actionService.busy; onClicked: panel.showActions({}, this, true) }
         IconButton { objectName: "clearTrackSelection"; x: parent.width - 42; anchors.verticalCenter: parent.verticalCenter; glyphName: "close"; tip: "Clear selection · Esc"; ink: panel.app.mutedInk; onClicked: panel.clearSelection() }
     }
     MouseArea {

@@ -27,6 +27,6 @@ The recent improvement batch contains six features. The focused tests cover thei
 ctest --test-dir build -L regression --output-on-failure -j1
 ```
 
-All CTest UI runs use Qt's offscreen software renderer. Audio fixtures are muted. For app-only screenshots, run `spun --test-media-ui --capture-dir /tmp/spun-ui-captures` with `QT_QPA_PLATFORM=offscreen QT_QUICK_BACKEND=software QT_QPA_PLATFORMTHEME=`.
+All CTest UI runs use Qt's offscreen software renderer, except the four audio tests (`spun-youtube`, `spun-playback-and-ui`, `spun-remote-library`, `spun-immersive-media-ui`), which use the native Cocoa QPA on macOS because the offscreen platform has no macOS multimedia backend. Audio fixtures are muted. For app-only screenshots, run `spun --test-media-ui --capture-dir /tmp/spun-ui-captures` with `QT_QPA_PLATFORM=offscreen QT_QUICK_BACKEND=software QT_QPA_PLATFORMTHEME=`.
 
 The complete suite also checks local import, desktop media controls, frame timing, YouTube, playback, geometry, and Jellyfin/Subsonic protocols. Optional real-server runners are `scripts/test-jellyfin-server.py` and `scripts/test-subsonic-server.py`. Supply a server executable, `--test-binary build/spun`, and a new `--output` directory outside the repository. They create private loopback servers with generated music and temporary accounts, then stop the servers. Software rendering is the default; `--renderer 3d` uses offscreen Mesa rendering. These fixtures require Qt audio-service and local-socket access.

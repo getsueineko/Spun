@@ -145,21 +145,14 @@ ApplicationWindow {
         clearQueueSelection(); cancelQueueDrag(); queueMenu.close(); songMenu.close(); musicBrowser.closeActions()
         Qt.callLater(function(){presentDisc();syncLyrics();updateMask()})
     }
-    // Cider is a virtualised Apple Music client. It runs on every
-    // platform; the source tab, the "Start Cider with Spun" preference
-    // and the Save queue / Saved queues / Recover session settings
-    // entries are visible everywhere. We expose ciderSupported as a
-    // separate readonly flag because QML bindings cannot stop an
-    // imperative "useCider = true" assignment further down — we have to
-    // guard each such assignment explicitly with `if (ciderSupported)`.
-    // Just turning useCider false here is not enough; the next imperative
-    // assignment would override it.
-    //
-    // testMode must NOT switch this off: the self-tests (src/main.cpp) click
-    // and focus the Cider tab on every platform. They never get a live Cider
-    // anyway, because useCider below is false in testMode.
-    readonly property bool ciderSupported: testMode
-    property bool useCider: !testMode && root.ciderService.available
+    // Cider playback is Linux-only (D-Bus MPRIS). On macOS the source
+    // tab, Cider preferences and Cider-only tools are hidden until a real
+    // macOS backend exists. testMode keeps them visible so the self-tests
+    // (src/main.cpp) still see Cider UI/fixtures on every platform.
+    // Guard every imperative `useCider = true` / Cider-only entry point
+    // with `ciderSupported`.
+    readonly property bool ciderSupported: testMode || Qt.platform.os !== "osx"
+    property bool useCider: root.ciderSupported && !testMode && root.ciderService.available
     // Name of the active source tab. Tabs are identified by name so the
     // keyboard navigation, the source indicator badge, and the click
     // handler do not depend on a hard-coded source ordering.
@@ -386,13 +379,14 @@ ApplicationWindow {
     }
     function openMusicLink(text, clipboard) {
         if(useYoutube){if(clipboard)youtube.openClipboardLink();else youtube.search(text);libraryOpen=true;return true}
+        if (!root.ciderSupported) { notifyAction("Cider is not available on macOS.", true); return false }
         const accepted = clipboard ? musicBrowser.browser.openClipboardLink() : musicBrowser.browser.openLink(text)
         if (!accepted) { notifyAction("Use an Apple Music song, album or playlist link.", true); return false }
         useCider = true; libraryOpen = true
         return true
     }
-    function openArtistName(name) { if(useServer){libraryOpen=true;serverLibrary.search(name,"artists");return}; if(useYoutube){libraryOpen=true;youtube.search(name,"artists");return}; useCider=true;libraryOpen=true;library.showArtist(name) }
-    function openLibrary() { libraryOpen = !libraryOpen }
+    function openArtistName(name) { if(useServer){libraryOpen=true;serverLibrary.search(name,"artists");return}; if(useYoutube){libraryOpen=true;youtube.search(name,"artists");return}; if (!root.ciderSupported) return; useCider=true;libraryOpen=true;library.showArtist(name) }
+    function openLibrary() { if (!(root.useCider || root.useYoutube || root.useServer)) return; libraryOpen = !libraryOpen }
     readonly property bool queueControlsReady: !useCider || (!root.actionService.busy && root.ciderService.queueReady && !root.ciderService.queueBusy && !root.ciderService.controlBusy && !root.ciderService.queueError.length)
     readonly property bool queueReorderAllowed: queueControlsReady && !queueQuery.trim().length
     property bool libraryDragging: false
@@ -468,7 +462,7 @@ ApplicationWindow {
         Qt.callLater(function() { trackList.keyboardIndex = index; trackList.positionViewAtIndex(index, ListView.Contain); trackList.forceActiveFocus() })
     }
     SavedQueuePicker { id: savedQueuePicker; app: root }
-    function openSavedQueuePicker(tracks, service) { savedQueuePicker.show(tracks, service) }
+    function openSavedQueuePicker(tracks, service) { if (!root.ciderSupported) return; savedQueuePicker.show(tracks, service) }
     property int queueDragSource: -1
     property int queueDropIndex: -1
     property int queueDragRevision: -1
@@ -534,6 +528,7 @@ ApplicationWindow {
     property color ink: theme.colors.text
     property color mutedInk: theme.colors.muted
     property color accent: theme.colors.accent
+    property color accentText: theme.colors.accentText
     property color hairline: theme.colors.outline
     property color hoverFill: theme.colors.hover
     property bool light: inset.hslLightness > .5
@@ -655,7 +650,7 @@ ApplicationWindow {
     onHelpOpenChanged: { if (helpOpen && miniMode) player.miniMode = false; Qt.callLater(updateMask) }
     onMenuOpenChanged: Qt.callLater(updateMask)
     onWidthChanged: Qt.callLater(updateMask)
-    Component.onCompleted: { if (!testMode && player.ciderAutoStart) { useCider = true; root.ciderService.ensureRunning() }; updateMask(); platformNative.place(root); Qt.callLater(presentDisc); syncLyrics() }
+    Component.onCompleted: { if (!testMode && root.ciderSupported && player.ciderAutoStart) { useCider = true; root.ciderService.ensureRunning() }; updateMask(); platformNative.place(root); Qt.callLater(presentDisc); syncLyrics() }
     onClosing: player.save()
     // macOS native application menu bar: route its choices through the same
     // public methods the QML buttons use. macosMenuBar is always registered
@@ -668,7 +663,7 @@ ApplicationWindow {
         function onSettingsTriggered() { root.openSettings() }
         function onAddMusicTriggered() { root.openMusicDialog() }
         function onAddFolderTriggered() { root.openFolderDialog() }
-        function onToggleSidebar() { root.libraryOpen = !root.libraryOpen }
+        function onToggleSidebar() { if (root.useCider || root.useYoutube || root.useServer) root.libraryOpen = !root.libraryOpen }
         function onToggleQueue() { root.queueOpen = !root.queueOpen }
         function onMinimizeTriggered() { root.showMinimized() }
         function onToggleMini() { player.miniMode = !player.miniMode }
@@ -851,7 +846,7 @@ ApplicationWindow {
         }
         Row {
             id: sourceTabs
-            readonly property var sources: ["Local", "Cider", "YouTube", "Jellyfin", "Subsonic"]
+            readonly property var sources: ["Local"].concat(root.ciderSupported ? ["Cider"] : [], ["YouTube", "Jellyfin", "Subsonic"])
             function focusTab(index) {
                 const button = sourceTabItems.itemAt(Math.max(0, Math.min(sourceTabItems.count - 1, index)))
                 if (button) button.forceActiveFocus(Qt.TabFocusReason)
@@ -859,12 +854,12 @@ ApplicationWindow {
             x: 56; y: 6; spacing: 0
             Repeater {
                 id: sourceTabItems
-                // Cider is hidden on macOS: drop it from the model so the
-                // tab is not even present, and the index arithmetic in the
-                // badge + click handler stays aligned (YouTube, Jellyfin,
-                // Subsonic keep their old indices). The dynamic model also
-                // keeps the focusTab() Math.min bound correct without any
-                // branching at the call sites.
+                // sourceTabs.sources filters out Cider on macOS, so the tab
+                // is not present and the index arithmetic in the badge,
+                // queue/side buttons and click handler stays aligned. Order
+                // and objectNames are preserved (Local, [Cider], YouTube,
+                // Jellyfin, Subsonic); focusTab() uses count so no call-site
+                // branching is needed.
                 model: sourceTabs.sources
                 AbstractButton {
                     id: sourceTab
@@ -896,11 +891,11 @@ ApplicationWindow {
                         SpunStateLayer { anchors.fill: parent; radius: parent.radius; color: root.ink; pressed: sourceTab.down; focused: sourceTab.visualFocus; hovered: sourceTab.hovered }
                         border.width: sourceTab.visualFocus ? 2 : 0; border.color: root.accent
                     }
-                    contentItem: SpunText { text: parent.modelData; horizontalAlignment: Text.AlignHCenter; verticalAlignment: Text.AlignVCenter; color: parent.modelData === root.activeSource ? root.accent : root.mutedInk; font.pixelSize: SpunStyle.body; font.weight: Font.Medium }
+                    contentItem: SpunText { text: parent.modelData; horizontalAlignment: Text.AlignHCenter; verticalAlignment: Text.AlignVCenter; color: parent.modelData === root.activeSource ? root.accentText : root.mutedInk; font.pixelSize: SpunStyle.body; font.weight: Font.Medium }
                     onClicked: {
                         switch (modelData) {
                         case "Local": root.useLocal(); break
-                        case "Cider": root.useYoutube = false; root.useCider = true; if (player.ciderAutoStart) root.ciderService.ensureRunning(); break
+                        case "Cider": if (!root.ciderSupported) break; root.useYoutube = false; root.useCider = true; if (player.ciderAutoStart) root.ciderService.ensureRunning(); break
                         case "YouTube": root.useYoutube = true; root.libraryOpen = true; break
                         case "Jellyfin": root.useJellyfin = true; root.libraryOpen = true; break
                         default: root.useSubsonic = true; root.libraryOpen = true
@@ -913,13 +908,13 @@ ApplicationWindow {
             objectName: "addMusicButton"
             x: 4; y: 4; glyphName: root.useCider || root.useYoutube || root.useServer ? "search" : "plus"; tip: root.useCider || root.useYoutube || root.useServer ? "Browse music · Ctrl+B" : "Add music · Ctrl+O"
             selected: root.libraryOpen; fill: root.libraryOpen ? root.inset : "transparent"
-            ink: root.libraryOpen ? root.accent : root.ink; hoverFill: root.hoverFill; onClicked: root.useCider || root.useYoutube || root.useServer ? root.openLibrary() : openMusicDialog()
+            ink: root.libraryOpen ? root.accentText : root.ink; hoverFill: root.hoverFill; onClicked: root.useCider || root.useYoutube || root.useServer ? root.openLibrary() : openMusicDialog()
         }
         IconButton {
             objectName: "queueButton"
             x: 60 + sourceTabs.sources.length * badge.tabWidth; y: 4; glyphName: "queue"; tip: "Queue · Ctrl+L"
             selected: root.queueOpen; fill: root.queueOpen ? root.inset : "transparent"
-            ink: root.queueOpen ? root.accent : root.ink; hoverFill: root.hoverFill
+            ink: root.queueOpen ? root.accentText : root.ink; hoverFill: root.hoverFill
             onClicked: root.queueOpen = !root.queueOpen
         }
         IconButton { visible: !platformNative.hyprland; x: 104 + sourceTabs.sources.length * badge.tabWidth; y: 4; glyphName: "minus"; tip: "Minimize"; ink: root.mutedInk; hoverFill: root.hoverFill; onClicked: root.showMinimized() }
@@ -1073,7 +1068,7 @@ ApplicationWindow {
                         objectName: "discAlbumYear"
                         x: 72; y: root.cassette ? 145 : 131; width: 266; height: 18
                         text: root.lyricsView ? "" : root.discDetails.year || ""
-                        font.pixelSize: root.miniMode ? 16 : SpunStyle.caption; color: root.accent
+                        font.pixelSize: root.miniMode ? 16 : SpunStyle.caption; color: root.accentText
                         horizontalAlignment: Text.AlignHCenter
                     }
                     ListView {
@@ -1137,7 +1132,7 @@ ApplicationWindow {
                                 objectName: "albumNumber" + albumRow.index
                                 width: albumRow.numberWidth; anchors.baseline: albumTrackTitle.baseline
                                 text: (albumRow.modelData.disc > 1 ? albumRow.modelData.disc + "." : "") + (albumRow.modelData.number || albumRow.index+1).toString().padStart(2,"0")
-                                font.pixelSize: root.miniMode ? 16 : SpunStyle.caption; color: albumRow.current ? root.accent : root.mutedInk
+                                font.pixelSize: root.miniMode ? 16 : SpunStyle.caption; color: albumRow.current ? root.accentText : root.mutedInk
                                 elide: Text.ElideRight
                             }
                             SpunText {
@@ -1146,7 +1141,7 @@ ApplicationWindow {
                                 x: albumRow.numberWidth+6; width: albumRow.width-x-albumRow.durationWidth-8
                                 anchors.verticalCenter: parent.verticalCenter
                                 text: albumRow.modelData.title; elide: Text.ElideRight
-                                font.pixelSize: root.miniMode ? 18 : SpunStyle.body; color: albumRow.current ? root.accent : root.ink
+                                font.pixelSize: root.miniMode ? 18 : SpunStyle.body; color: albumRow.current ? root.accentText : root.ink
                                 HoverHandler { id: trackTitleHover }
                                 SpunToolTip { visible: trackTitleHover.hovered && parent.truncated; text: parent.text }
                             }
@@ -1156,7 +1151,7 @@ ApplicationWindow {
                                 anchors.right: parent.right; anchors.baseline: albumTrackTitle.baseline
                                 text: albumRow.modelData.duration > 0 ? root.time(albumRow.modelData.duration) : "—"
                                 horizontalAlignment: Text.AlignRight
-                                font.pixelSize: root.miniMode ? 16 : SpunStyle.caption; color: albumRow.current ? root.accent : root.mutedInk
+                                font.pixelSize: root.miniMode ? 16 : SpunStyle.caption; color: albumRow.current ? root.accentText : root.mutedInk
                             }
                         }
                     }
@@ -1249,7 +1244,7 @@ ApplicationWindow {
                             text: modelData.text; textFormat: Text.PlainText
                             wrapMode: Text.WordWrap; horizontalAlignment: Text.AlignHCenter
                             font.pixelSize: root.immersive ? 22 : root.miniMode ? 19 : 15
-                            color: (seekable && lyricList.hoveredLine === lyricLine) || (root.lyricService.timed && index === root.lyricService.currentIndex) ? root.accent : root.ink
+                            color: (seekable && lyricList.hoveredLine === lyricLine) || (root.lyricService.timed && index === root.lyricService.currentIndex) ? root.accentText : root.ink
                             opacity: root.lyricService.timed && index !== root.lyricService.currentIndex && !(seekable && lyricList.hoveredLine === lyricLine) ? .62 : 1
                             Behavior on color { ColorAnimation { duration: SpunStyle.feedback; easing.type: Easing.BezierSpline; easing.bezierCurve: SpunStyle.effectsCurve } }
                             Behavior on opacity { NumberAnimation { duration: SpunStyle.feedback; easing.type: Easing.BezierSpline; easing.bezierCurve: SpunStyle.effectsCurve } }
@@ -1294,7 +1289,7 @@ ApplicationWindow {
                             objectName: "lyricsRetry"
                             anchors.horizontalCenter: parent.horizontalCenter
                             visible: !root.lyricService.loading && root.lyricService.message !== "No lyrics available"
-                            glyphName: "repeat"; tip: "Retry lyrics"; ink: root.accent; hoverFill: root.hoverFill
+                            glyphName: "repeat"; tip: "Retry lyrics"; ink: root.accentText; hoverFill: root.hoverFill
                             onClicked: root.lyricService.refresh()
                         }
                     }
@@ -1312,7 +1307,7 @@ ApplicationWindow {
                             visible: root.lyricsView && root.lyricService.timed && !lyricList.following
                             objectName: "followLyricsButton"
                             width: 36; height: 36; glyphName: "follow"; tip: "Follow current line"
-                            ink: root.accent; hoverFill: root.hoverFill
+                            ink: root.accentText; hoverFill: root.hoverFill
                             onClicked: { lyricList.following = true; lyricList.followLine() }
                         }
                         IconButton {
@@ -1320,14 +1315,14 @@ ApplicationWindow {
                             objectName: "lyricsViewButton"
                             width: 36; height: 36; glyphName: root.lyricsView ? "queue" : "lyrics"
                             tip: root.lyricsView ? "Album tracks · Y" : "Lyrics · Y"
-                            ink: root.accent; hoverFill: root.hoverFill
+                            ink: root.accentText; hoverFill: root.hoverFill
                             onClicked: root.lyricsView = !root.lyricsView
                         }
                         IconButton {
                             objectName: "discReturnButton"
                             width: 36; height: 36
                             glyphName: "flip"; tip: "Show artwork · F"
-                            ink: root.accent; hoverFill: root.hoverFill
+                            ink: root.accentText; hoverFill: root.hoverFill
                             onClicked: root.discFlipped = false
                         }
                     }
@@ -1344,7 +1339,7 @@ ApplicationWindow {
                             objectName: "retryDiscButton"
                             anchors.horizontalCenter: parent.horizontalCenter
                             visible: !root.ciderService.discLoading && !!root.ciderService.discError
-                            glyphName: "repeat"; tip: "Retry album details"; ink: root.accent; hoverFill: root.hoverFill
+                            glyphName: "repeat"; tip: "Retry album details"; ink: root.accentText; hoverFill: root.hoverFill
                             onClicked: root.ciderService.refreshDisc()
                         }
                     }
@@ -1553,7 +1548,7 @@ ApplicationWindow {
         x: location.x - width/2; y: location.y - height/2
         width: root.recordMap ? 104 : 58; height: 26; radius: 13
         color: root.surface
-        SpunText { anchors.centerIn: parent; text: { const target=root.recordTarget(scrubber.previewFraction); return target ? (target.index+1) + " · " + root.time(target.position) : root.time(root.deckPlayer.duration * scrubber.previewFraction) } font.pixelSize: SpunStyle.caption; color: root.accent }
+        SpunText { anchors.centerIn: parent; text: { const target=root.recordTarget(scrubber.previewFraction); return target ? (target.index+1) + " · " + root.time(target.position) : root.time(root.deckPlayer.duration * scrubber.previewFraction) } font.pixelSize: SpunStyle.caption; color: root.accentText }
     }
     }
     Loader {
@@ -1585,7 +1580,7 @@ ApplicationWindow {
             SpunStateLayer { anchors.fill: parent; radius: parent.radius; color: root.ink; hovered: mixerToggle.hovered; pressed: mixerToggle.down; focused: mixerToggle.visualFocus }
         }
         SpunToolTip { visible: mixerToggle.hovered && !root.chromeHidden; text: mixerToggle.checked ? "Hide TX-6 mixer" : "Show TX-6 mixer" }
-        contentItem: SpunText { text: parent.text; color: parent.checked?root.accent:root.mutedInk; font.pixelSize:12; horizontalAlignment:Text.AlignHCenter; verticalAlignment:Text.AlignVCenter }
+        contentItem: SpunText { text: parent.text; color: parent.checked?root.accentText:root.mutedInk; font.pixelSize:12; horizontalAlignment:Text.AlignHCenter; verticalAlignment:Text.AlignVCenter }
     }
     DropArea {
         objectName: "threeDMediaDrop"
@@ -1662,7 +1657,7 @@ ApplicationWindow {
             background: null
             onClicked: root.openArtistName(root.deckPlayer.artist)
             Accessible.description: root.playbackFailed ? root.deckPlayer.error : ""
-            contentItem: SpunText { text: root.playbackFailed ? root.deckPlayer.error : root.deckPlayer.artist; color: root.playbackFailed ? theme.colors.error : playerArtist.hovered || playerArtist.visualFocus ? root.accent : root.mutedInk; elide: Text.ElideRight; font.pixelSize: SpunStyle.body; verticalAlignment: Text.AlignVCenter; font.underline: playerArtist.hovered || playerArtist.visualFocus }
+            contentItem: SpunText { text: root.playbackFailed ? root.deckPlayer.error : root.deckPlayer.artist; color: root.playbackFailed ? theme.colors.error : playerArtist.hovered || playerArtist.visualFocus ? root.accentText : root.mutedInk; elide: Text.ElideRight; font.pixelSize: SpunStyle.body; verticalAlignment: Text.AlignVCenter; font.underline: playerArtist.hovered || playerArtist.visualFocus }
         }
         SpunText {
             objectName: "elapsedTime"
@@ -1692,7 +1687,7 @@ ApplicationWindow {
         }
         Row {
             x: 16; y: 80 + (root.showHorizontalSeek ? 28 : 0); spacing: 4
-            IconButton { objectName: "shuffleButton"; y: 4; selected: root.deckPlayer.shuffle; glyphName: "shuffle"; tip: root.deckPlayer.shuffle ? "Shuffle on" : "Shuffle off"; enabled: !root.recordMap && (!root.useCider || !root.ciderService.controlBusy); ink: root.deckPlayer.shuffle ? root.accent : root.mutedInk; hoverFill: root.hoverFill; onClicked: root.deckPlayer.shuffle = !root.deckPlayer.shuffle }
+            IconButton { objectName: "shuffleButton"; y: 4; selected: root.deckPlayer.shuffle; glyphName: "shuffle"; tip: root.deckPlayer.shuffle ? "Shuffle on" : "Shuffle off"; enabled: !root.recordMap && (!root.useCider || !root.ciderService.controlBusy); ink: root.deckPlayer.shuffle ? root.accentText : root.mutedInk; hoverFill: root.hoverFill; onClicked: root.deckPlayer.shuffle = !root.deckPlayer.shuffle }
             IconButton { objectName: "previousButton"; y: 4; glyphName: "previous"; tip: "Previous track · Ctrl+←"; ink: root.ink; hoverFill: root.hoverFill; enabled: root.useCider ? root.ciderService.canPrevious : root.deckPlayer.count > 0; onClicked: root.deckPlayer.previous() }
             IconButton {
                 objectName: "playButton"
@@ -1708,7 +1703,7 @@ ApplicationWindow {
                 objectName: "repeatButton"
                 y: 4
                 selected: root.deckPlayer.repeatMode > 0; glyphName: root.deckPlayer.repeatMode === 2 ? "repeat_one" : "repeat"; tip: ["Repeat off", "Repeat queue", "Repeat one"][root.deckPlayer.repeatMode]
-                ink: root.deckPlayer.repeatMode ? root.accent : root.mutedInk; hoverFill: root.hoverFill
+                ink: root.deckPlayer.repeatMode ? root.accentText : root.mutedInk; hoverFill: root.hoverFill
                 onClicked: root.deckPlayer.repeatMode = (root.deckPlayer.repeatMode + 1) % 3
             }
         }
@@ -1763,7 +1758,7 @@ ApplicationWindow {
             model: Math.max(0, Math.floor((jewelCase.height - 60) / 12))
             Rectangle { required property int index; x: 9; y: 30+index*12; width: 4; height: 1; color: root.hairline }
         }
-        SpunText { visible: !root.queueSearchOpen; x: SpunStyle.outerInset; y: root.libraryDragging ? 20 : 16; height: root.libraryDragging ? SpunStyle.target : 26; verticalAlignment: Text.AlignVCenter; text: root.libraryDragging ? "Insert " + root.libraryDragTracks.length + (root.libraryDragTracks.length === 1 ? " song" : " songs") : "Queue"; color: root.libraryDragging ? root.accent : root.ink; font.pixelSize: SpunStyle.heading; font.weight: Font.Medium }
+        SpunText { visible: !root.queueSearchOpen; x: SpunStyle.outerInset; y: root.libraryDragging ? 20 : 16; height: root.libraryDragging ? SpunStyle.target : 26; verticalAlignment: Text.AlignVCenter; text: root.libraryDragging ? "Insert " + root.libraryDragTracks.length + (root.libraryDragTracks.length === 1 ? " song" : " songs") : "Queue"; color: root.libraryDragging ? root.accentText : root.ink; font.pixelSize: SpunStyle.heading; font.weight: Font.Medium }
         SpunText {
             objectName: "queueTimeSummary"
             visible: !root.queueSearchOpen && !root.libraryDragging
@@ -1805,14 +1800,14 @@ ApplicationWindow {
             x: root.queueSearchOpen ? 16 : 246; y: 20; width: 40; height: 40
             glyphName: root.queueSearchOpen ? "back" : "search"
             tip: root.queueSearchOpen ? "Close search" : "Search queue · Ctrl+F"
-            ink: root.queueSearchOpen ? root.accent : root.mutedInk; hoverFill: root.hoverFill
+            ink: root.queueSearchOpen ? root.accentText : root.mutedInk; hoverFill: root.hoverFill
             onClicked: root.queueSearchOpen ? root.closeQueueSearch() : root.openQueueSearch()
         }
         Rectangle {
             objectName: "queueSelectionBar"; visible: root.queueSelectionCount > 0; z: 3
             x: 20; y: 12; width: parent.width - 40; height: 52; radius: 20; color: root.surface
             SpunText { x: 8; anchors.verticalCenter: parent.verticalCenter; text: root.queueSelectionCount + " selected"; color: root.ink; font.pixelSize: SpunStyle.body }
-            IconButton { objectName: "queueSelectionActions"; x: parent.width - 84; anchors.verticalCenter: parent.verticalCenter; glyphName: "more"; tip: "Selected queue actions"; ink: root.accent; enabled: root.queueControlsReady; onClicked: root.openQueueSelectionActions(this) }
+            IconButton { objectName: "queueSelectionActions"; x: parent.width - 84; anchors.verticalCenter: parent.verticalCenter; glyphName: "more"; tip: "Selected queue actions"; ink: root.accentText; enabled: root.queueControlsReady; onClicked: root.openQueueSelectionActions(this) }
             IconButton { objectName: "clearQueueSelection"; x: parent.width - 42; anchors.verticalCenter: parent.verticalCenter; glyphName: "close"; tip: "Clear selection · Esc"; ink: root.mutedInk; onClicked: root.clearQueueSelection() }
         }
         Rectangle { x: 30; y: 65; width: 252; height: 1; color: root.hairline }
@@ -1929,7 +1924,7 @@ ApplicationWindow {
                 }
                 IconButton { id: queueActions; objectName: "queueActions" + trackRow.sourceIndex; x: parent.width - SpunStyle.target; anchors.verticalCenter: parent.verticalCenter; glyphName: "more"; tip: "Queue actions"; ink: root.mutedInk; hoverFill: root.hoverFill; enabled: root.queueControlsReady; onClicked: root.showQueueActions(trackRow.sourceIndex,this) }
                 TapHandler { acceptedButtons: Qt.RightButton; onTapped: root.showQueueActions(trackRow.sourceIndex,queueActions) }
-                Glyph { visible: root.queueSelection.indexOf(trackRow.sourceIndex) >= 0; x: 1; anchors.verticalCenter: parent.verticalCenter; width: 18; height: 18; name: "check"; ink: root.accent }
+                Glyph { visible: root.queueSelection.indexOf(trackRow.sourceIndex) >= 0; x: 1; anchors.verticalCenter: parent.verticalCenter; width: 18; height: 18; name: "check"; ink: root.accentText }
                 Item {
                     x: 0; y: 0; width: 22; height: SpunStyle.trackHeight
                     opacity: root.queueReorderAllowed && !root.queueSelectionCount && (rowHover.hovered || root.queueDragSource === trackRow.sourceIndex) ? .7 : 0
@@ -2029,7 +2024,7 @@ ApplicationWindow {
                 anchors.verticalCenter: parent.verticalCenter; width: parent.width; height: SpunStyle.target
                 text: "Open Cider"
                 font.family: SpunStyle.family; font.pixelSize: SpunStyle.body; font.weight: Font.Medium
-                contentItem: SpunText { text: parent.text; font: parent.font; horizontalAlignment: Text.AlignHCenter; verticalAlignment: Text.AlignVCenter; color: root.accent }
+                contentItem: SpunText { text: parent.text; font: parent.font; horizontalAlignment: Text.AlignHCenter; verticalAlignment: Text.AlignVCenter; color: root.accentText }
                 background: Rectangle {
                     color: SpunStyle.selected
                     SpunStateLayer { anchors.fill: parent; radius: parent.radius; color: root.ink; pressed: openCiderButton.down; focused: openCiderButton.visualFocus; hovered: openCiderButton.hovered }
@@ -2051,7 +2046,7 @@ ApplicationWindow {
                     SpunStateLayer { anchors.fill: parent; radius: parent.radius; color: root.ink; enabled: clearQueueButton.enabled; pressed: clearQueueButton.down; focused: clearQueueButton.visualFocus; hovered: clearQueueButton.hovered }
                     border.width: clearQueueButton.visualFocus ? 2 : 0; border.color: root.accent
                 }
-                contentItem: SpunText { text: parent.text; font: parent.font; color: root.accent; opacity: parent.enabled ? 1 : .38; horizontalAlignment: Text.AlignHCenter; verticalAlignment: Text.AlignVCenter }
+                contentItem: SpunText { text: parent.text; font: parent.font; color: root.accentText; opacity: parent.enabled ? 1 : .38; horizontalAlignment: Text.AlignHCenter; verticalAlignment: Text.AlignVCenter }
                 onClicked: root.deckPlayer.clear()
             }
         }
@@ -2061,7 +2056,7 @@ ApplicationWindow {
     Loader {
         id: musicBrowser
         x: jewelCase.x; anchors.top: jewelCase.top; width: jewelCase.width; anchors.bottom: deck.bottom
-        visible: root.libraryOpen && !root.useYoutube && !root.useServer
+        visible: root.libraryOpen && root.useCider && !root.useYoutube && !root.useServer
         active: false
         // Build the browser on its first opening, then retain its scroll, search,
         // focus and transition state for every subsequent visit.
@@ -2092,6 +2087,7 @@ ApplicationWindow {
     Connections { target: youtube; function onFeedback(message,error){root.notifyAction(message,error)} }
 
     function previewQueueCleanup(mode) {
+        if (!root.ciderSupported) return
         const preview = root.ciderService.previewCleanup(mode)
         if (!preview.rows) return
         cleanupPopup.preview = preview
@@ -2131,7 +2127,7 @@ ApplicationWindow {
             SpunButton { objectName: "confirmCleanup"; x: parent.width - width; y: parent.height - 40; width: 96; text: "Remove"; tonal: true; enabled: !cleanupPopup.stale && root.queueControlsReady && (cleanupPopup.preview.rows || []).length > 0; onClicked: { if (cleanupPopup.preview.mode === "selection") root.ciderService.editQueueSelection(cleanupPopup.preview.indices, "remove", cleanupPopup.preview.revision); else root.ciderService.cleanQueue(cleanupPopup.preview.mode, cleanupPopup.preview.revision); cleanupPopup.close() } }
         } }
     }
-    function openSavedQueues() { root.useCider = true; root.libraryOpen = true; musicBrowser.browser.section = "sessions" }
+    function openSavedQueues() { if (!root.ciderSupported) return; root.useCider = true; root.libraryOpen = true; musicBrowser.browser.section = "sessions" }
     function renameQueue(queue, service) { saveQueuePopup.service = service; saveQueuePopup.renameTarget = queue; saveQueuePopup.open() }
     function confirmDeleteQueue(id, service) { deleteQueuePopup.queueId = id; deleteQueuePopup.service = service; deleteQueuePopup.open() }
     Menu {
@@ -2139,11 +2135,11 @@ ApplicationWindow {
         background: Rectangle { color: SpunStyle.popup; radius: SpunStyle.popupRadius }
         enter: SpunPopupEnter {}
         exit: Transition { NumberAnimation { property: "opacity"; to: 0; duration: SpunStyle.exit; easing.type: Easing.BezierSpline; easing.bezierCurve: SpunStyle.effectsCurve } }
-        SettingsAction { objectName: "saveQueueAction"; text: "Save queue"; glyphName: "plus"; enabled: root.ciderService.queueReady && !root.ciderService.queueBusy && root.ciderService.queue.length > 0; onTriggered: saveQueuePopup.open() }
-        SettingsAction { objectName: "recoverSessionAction"; visible: root.useCider && !!root.listeningService.session.trackCount; text: "Recover session…"; glyphName: "refresh"; enabled: !root.listeningService.busy; onTriggered: root.showRecovery() }
-        SettingsAction { objectName: "savedQueuesAction"; text: "Saved queues"; glyphName: "queue"; onTriggered: root.openSavedQueues() }
-        SettingsAction { objectName: "deduplicateQueueAction"; text: "Remove duplicates…"; glyphName: "minus"; enabled: root.queueControlsReady; onTriggered: root.previewQueueCleanup("duplicates") }
-        SettingsAction { objectName: "clearUpcomingAction"; text: "Clear upcoming…"; glyphName: "close"; enabled: root.queueControlsReady; onTriggered: root.previewQueueCleanup("upcoming") }
+        SettingsAction { objectName: "saveQueueAction"; visible: root.ciderSupported; text: "Save queue"; glyphName: "plus"; enabled: root.ciderService.queueReady && !root.ciderService.queueBusy && root.ciderService.queue.length > 0; onTriggered: saveQueuePopup.open() }
+        SettingsAction { objectName: "recoverSessionAction"; visible: root.ciderSupported && root.useCider && !!root.listeningService.session.trackCount; text: "Recover session…"; glyphName: "refresh"; enabled: !root.listeningService.busy; onTriggered: root.showRecovery() }
+        SettingsAction { objectName: "savedQueuesAction"; visible: root.ciderSupported; text: "Saved queues"; glyphName: "queue"; onTriggered: root.openSavedQueues() }
+        SettingsAction { objectName: "deduplicateQueueAction"; visible: root.ciderSupported; text: "Remove duplicates…"; glyphName: "minus"; enabled: root.queueControlsReady; onTriggered: root.previewQueueCleanup("duplicates") }
+        SettingsAction { objectName: "clearUpcomingAction"; visible: root.ciderSupported; text: "Clear upcoming…"; glyphName: "close"; enabled: root.queueControlsReady; onTriggered: root.previewQueueCleanup("upcoming") }
     }
     Popup {
         id: saveQueuePopup; objectName: "saveQueuePopup"; property var service: library
@@ -2203,7 +2199,7 @@ ApplicationWindow {
         SettingsAction { objectName: "queueBatchUp"; visible: queueMenu.batch; text: "Move up"; glyphName: "up"; enabled: root.queueReorderAllowed; onTriggered: root.editQueueSelection("up") }
         SettingsAction { objectName: "queueBatchDown"; visible: queueMenu.batch; text: "Move down"; glyphName: "down"; enabled: root.queueReorderAllowed; onTriggered: root.editQueueSelection("down") }
         SettingsAction { objectName: "queueBatchEnd"; visible: queueMenu.batch; text: "Move to end"; glyphName: "queue"; enabled: root.queueControlsReady; onTriggered: root.editQueueSelection("end") }
-        SettingsAction { objectName: "queueBatchSave"; visible: queueMenu.batch; text: "Add to saved queue…"; glyphName: "plus"; enabled: root.queueControlsReady; onTriggered: root.openSavedQueuePicker(root.queueSelection.map(i => root.ciderService.queue[i]), library) }
+        SettingsAction { objectName: "queueBatchSave"; visible: queueMenu.batch && root.ciderSupported; text: "Add to saved queue…"; glyphName: "plus"; enabled: root.queueControlsReady; onTriggered: root.openSavedQueuePicker(root.queueSelection.map(i => root.ciderService.queue[i]), library) }
         SettingsAction { objectName: "queueBatchRemove"; visible: queueMenu.batch; text: "Remove selected…"; glyphName: "close"; enabled: root.queueControlsReady; onTriggered: root.editQueueSelection("remove") }
         SettingsAction { objectName: "queueMoveUp"; visible: !queueMenu.batch; text: "Move up"; glyphName: "up"; enabled: root.queueReorderAllowed && queueMenu.rowIndex > 0; onTriggered: root.moveQueueRow(queueMenu.rowIndex,queueMenu.rowIndex - 1,queueMenu.revision) }
         SettingsAction { objectName: "queueMoveDown"; visible: !queueMenu.batch; text: "Move down"; glyphName: "down"; enabled: root.queueReorderAllowed && queueMenu.rowIndex < root.queueRows.length - 1; onTriggered: root.moveQueueRow(queueMenu.rowIndex,queueMenu.rowIndex + 1,queueMenu.revision) }
@@ -2221,7 +2217,7 @@ ApplicationWindow {
         id: songMenu
         objectName: "currentSongMenu"
         app: root; currentSong: true
-        onAboutToShow: root.actionService.observing = true
+        onAboutToShow: root.actionService.observing = root.ciderSupported
         onClosed: root.actionService.observing = false
     }
     function showArtwork() {
@@ -2249,7 +2245,7 @@ ApplicationWindow {
             }
         } }
     }
-    function showAudioQuality() { qualityPopup.open();root.ciderService.refreshAudioQuality() }
+    function showAudioQuality() { if (!root.ciderSupported) return; qualityPopup.open();root.ciderService.refreshAudioQuality() }
     Popup {
         id: qualityPopup; objectName: "audioQualityPopup"
         popupType: Popup.Item; focus: true; width: 340; height: 176; padding: 20
@@ -2262,10 +2258,10 @@ ApplicationWindow {
             SpunText { text: "Audio quality"; color: root.ink; font.pixelSize: SpunStyle.title; font.weight: Font.Medium }
             IconButton { x: parent.width - width; y: -8; glyphName: "close"; tip: "Close"; ink: root.mutedInk; onClicked: qualityPopup.close() }
             SpunText { objectName: "audioQualityText"; y: 42; width: parent.width; text: root.ciderService.qualityBusy ? "Checking…" : root.ciderService.audioQuality; color: root.ink; font.pixelSize: SpunStyle.body; wrapMode: Text.WordWrap }
-            IconButton { x: parent.width - width; y: 96; glyphName: "refresh"; tip: "Refresh quality"; ink: root.accent; enabled: !root.ciderService.qualityBusy; onClicked: root.ciderService.refreshAudioQuality() }
+            IconButton { x: parent.width - width; y: 96; glyphName: "refresh"; tip: "Refresh quality"; ink: root.accentText; enabled: !root.ciderService.qualityBusy; onClicked: root.ciderService.refreshAudioQuality() }
         } }
     }
-    function showRecovery() { recoveryPopup.open(); root.listeningService.prepareRecovery() }
+    function showRecovery() { if (!root.ciderSupported) return; recoveryPopup.open(); root.listeningService.prepareRecovery() }
     Popup {
         id: recoveryPopup; objectName: "recoveryPopup"
         parent: Overlay.overlay; x: (root.layoutWidth - width) / 2; y: (root.layoutHeight - height) / 2
@@ -2477,7 +2473,7 @@ ApplicationWindow {
                                         }
                                         SpunStateLayer { anchors.fill: parent; radius: parent.radius; color: root.ink; hovered: recordChoice.hovered; pressed: recordChoice.down; focused: recordChoice.visualFocus }
                                     }
-                                    contentItem: SpunText { text: recordChoice.text; color: recordChoice.checked ? root.accent : root.mutedInk; font.pixelSize: SpunStyle.body; horizontalAlignment: Text.AlignHCenter; verticalAlignment: Text.AlignVCenter }
+                                    contentItem: SpunText { text: recordChoice.text; color: recordChoice.checked ? root.accentText : root.mutedInk; font.pixelSize: SpunStyle.body; horizontalAlignment: Text.AlignHCenter; verticalAlignment: Text.AlignVCenter }
                                 }
                             }
                         }
@@ -2554,7 +2550,7 @@ ApplicationWindow {
                                             }
                                             SpunStateLayer { anchors.fill: parent; radius: parent.radius; color: root.ink; hovered: themeChoice.hovered; pressed: themeChoice.down; focused: themeChoice.visualFocus }
                                         }
-                                        contentItem: SpunText { text: themeChoice.text; color: themeChoice.checked ? root.accent : root.mutedInk; font.pixelSize: SpunStyle.body; horizontalAlignment: Text.AlignHCenter; verticalAlignment: Text.AlignVCenter }
+                                        contentItem: SpunText { text: themeChoice.text; color: themeChoice.checked ? root.accentText : root.mutedInk; font.pixelSize: SpunStyle.body; horizontalAlignment: Text.AlignHCenter; verticalAlignment: Text.AlignVCenter }
                                     }
                                 }
                             }
@@ -2627,8 +2623,8 @@ ApplicationWindow {
                         PreferenceSwitch { objectName: "cassetteSoundsToggle"; app: root; width: parent.width; visible: root.cassette; height: visible ? implicitHeight : 0; text: "Cassette sounds"; glyphName: "volume"; checked: player.cassetteSounds; onToggled: player.cassetteSounds = checked; onActiveFocusChanged: if (activeFocus) preferenceScroll.reveal(this) }
                         PreferenceSwitch { objectName: "motionToggle"; app: root; width: parent.width; text: "Animations"; glyphName: "motion"; checked: player.motion; onToggled: player.motion = checked; onActiveFocusChanged: if (activeFocus) preferenceScroll.reveal(this) }
                         Rectangle { x: 12; width: parent.width - 24; height: 1; color: root.hairline }
-                        PreferenceSwitch { objectName: "rememberSessionToggle"; app: root; width: parent.width; text: "Remember Cider session"; glyphName: "queue"; checked: root.listeningService.rememberSession; enabled: !root.listeningService.busy; onToggled: root.listeningService.rememberSession = checked; onActiveFocusChanged: if (activeFocus) preferenceScroll.reveal(this) }
-                        PreferenceSwitch { objectName: "ciderAutoStartToggle"; app: root; width: parent.width; text: "Start Cider with Spun"; glyphName: "power"; checked: player.ciderAutoStart; onToggled: { player.ciderAutoStart = checked; if (checked && root.useCider) root.ciderService.ensureRunning() } onActiveFocusChanged: if (activeFocus) preferenceScroll.reveal(this) }
+                        PreferenceSwitch { objectName: "rememberSessionToggle"; app: root; width: parent.width; visible: root.ciderSupported; height: visible ? implicitHeight : 0; text: "Remember Cider session"; glyphName: "queue"; checked: root.listeningService.rememberSession; enabled: !root.listeningService.busy; onToggled: if (root.ciderSupported) root.listeningService.rememberSession = checked; onActiveFocusChanged: if (activeFocus) preferenceScroll.reveal(this) }
+                        PreferenceSwitch { objectName: "ciderAutoStartToggle"; app: root; width: parent.width; visible: root.ciderSupported; height: visible ? implicitHeight : 0; text: "Start Cider with Spun"; glyphName: "power"; checked: player.ciderAutoStart; onToggled: { if (!root.ciderSupported) return; player.ciderAutoStart = checked; if (checked && root.useCider) root.ciderService.ensureRunning() } onActiveFocusChanged: if (activeFocus) preferenceScroll.reveal(this) }
                         PreferenceSwitch { objectName: "autoplayToggle"; app: root; width: parent.width; visible: root.useCider; height: visible ? implicitHeight : 0; text: "Autoplay"; glyphName: "autoplay"; checked: root.ciderService.autoplay; enabled: root.ciderService.modesReady && !root.ciderService.controlBusy; onToggled: root.ciderService.setAutoplay(checked); onActiveFocusChanged: if (activeFocus) preferenceScroll.reveal(this) }
                         MenuEntry { objectName: "crossfadeAction"; app: root; width: parent.width; visible: root.useCider; text: "Audio settings"; glyphName: "crossfade"; onTriggered: { preferences.close(); Qt.callLater(function() { crossfadeMenu.open() }) } onActiveFocusChanged: if (activeFocus) preferenceScroll.reveal(this) }
                     }
@@ -2727,7 +2723,7 @@ ApplicationWindow {
                                 Rectangle { anchors.fill: parent; radius: parent.radius; color: SpunStyle.selected; opacity: modeChoice.selected ? 1 : 0; Behavior on opacity { NumberAnimation { duration: SpunStyle.feedback; easing.type: Easing.BezierSpline; easing.bezierCurve: SpunStyle.effectsCurve } } }
                                 SpunStateLayer { anchors.fill: parent; radius: parent.radius; color: root.ink; hovered: modeChoice.hovered; pressed: modeChoice.down; focused: modeChoice.visualFocus }
                             }
-                            contentItem: SpunText { text: modeChoice.text; color: modeChoice.selected ? root.accent : root.mutedInk; font.pixelSize: SpunStyle.caption; horizontalAlignment: Text.AlignHCenter; verticalAlignment: Text.AlignVCenter }
+                            contentItem: SpunText { text: modeChoice.text; color: modeChoice.selected ? root.accentText : root.mutedInk; font.pixelSize: SpunStyle.caption; horizontalAlignment: Text.AlignHCenter; verticalAlignment: Text.AlignVCenter }
                         }
                     }
                 }
@@ -2787,7 +2783,7 @@ ApplicationWindow {
                             ["Ctrl + ← / →", "Previous / next"], ["↑ / ↓", "Volume"], ["M", "Mute"],
                             ["Ctrl + O", "Add music"], ["Ctrl + Shift + O", "Add music folder"],
                             ["Ctrl + L", "Show queue"], ["Ctrl + F", "Search panel"], ["Ctrl + K", "Quick jump"],
-                            ["Ctrl + M", "Mini / full player"], ["Ctrl + B", "Browse Cider music"],
+                            ["Ctrl + M", "Mini / full player"], ["Ctrl + B", "Browse music"],
                             ["Ctrl + V", "Open music link"], ["F", "Flip disc"], ["Y", "Lyrics / album tracks"],
                             ["Ctrl / Shift + click", "Select tracks"], ["Ctrl + A / Space", "Select all / toggle*"],
                             ["Ctrl + I", "Immersive mode"], ["Alt + G", "Focus Undo notice"], ["Esc", "Back / close"], ["F1", "Keyboard shortcuts"]
@@ -2799,7 +2795,7 @@ ApplicationWindow {
                             SpunText { id: shortcutAction; objectName: "shortcutAction"; x: parent.width * .46 + 12; width: parent.width - x - 8; text: modelData[1]; color: root.ink; font.pixelSize: SpunStyle.body; wrapMode: Text.WordWrap }
                         }
                     }
-                    SpunText { width: parent.width - 8; text: "*In a focused Cider track list"; color: root.mutedInk; font.pixelSize: SpunStyle.caption; wrapMode: Text.WordWrap }
+                    SpunText { width: parent.width - 8; visible: root.ciderSupported; text: "*In a focused Cider track list"; color: root.mutedInk; font.pixelSize: SpunStyle.caption; wrapMode: Text.WordWrap }
                     Item { width: 1; height: SpunStyle.gap }
                     SpunText {
                         width: parent.width - 8; color: root.mutedInk; font.pixelSize: SpunStyle.caption; wrapMode: Text.WordWrap

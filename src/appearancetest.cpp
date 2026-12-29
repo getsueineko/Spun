@@ -28,9 +28,46 @@
 #include <QSettings>
 #include <QTemporaryDir>
 #include <QTest>
+#include <algorithm>
+#include <array>
+#include <cmath>
 #include <iostream>
 
 namespace {
+
+QColor mixColor(QColor a, QColor b, qreal t) {
+    return QColor::fromRgbF(a.redF() * (1 - t) + b.redF() * t,
+                            a.greenF() * (1 - t) + b.greenF() * t,
+                            a.blueF() * (1 - t) + b.blueF() * t);
+}
+
+double contrastRatio(QColor a, QColor b) {
+    const auto luminance = [](QColor c) {
+        const auto linear = [](double x) {
+            return x <= .04045 ? x / 12.92 : std::pow((x + .055) / 1.055, 2.4);
+        };
+        return .2126 * linear(c.redF()) + .7152 * linear(c.greenF()) +
+               .0722 * linear(c.blueF());
+    };
+    const auto first = luminance(a), second = luminance(b);
+    return (std::max(first, second) + .05) / (std::min(first, second) + .05);
+}
+
+bool accentTextReadable(const QVariantMap &colors) {
+    const QColor ink = colors.value("accentText").value<QColor>();
+    const QColor bg = colors.value("surface").value<QColor>();
+    const QColor fg = colors.value("text").value<QColor>();
+    const QColor card = colors.value("card").value<QColor>();
+    const QColor accent = colors.value("accent").value<QColor>();
+    const std::array surfaces{bg, card, mixColor(card, fg, .07),
+                              mixColor(card, accent, .13),
+                              mixColor(card, fg, .10),
+                              mixColor(mixColor(card, accent, .13), accent, .10),
+                              mixColor(mixColor(card, accent, .13), fg, .10)};
+    return std::all_of(surfaces.begin(), surfaces.end(), [&](QColor surface) {
+        return contrastRatio(ink, surface) >= 4.5;
+    });
+}
 
 Theme *themeFromWindow(QQuickWindow *window) {
     auto *ctx = QQmlEngine::contextForObject(window);
@@ -312,7 +349,76 @@ int exerciseAppearance(QQuickWindow *window, const QString &temp,
               "setMode with the same value does not emit modeChanged");
     }
 
-    // 8. Restore System so any downstream tests see a clean baseline.
+    // 8. Accent text contrast tokens: accent stays exact for fills/borders
+    //    while accentText is derived to stay readable on every surface.
+    {
+        QTemporaryDir tokenDir;
+        const QColor white("#ffffff"), black("#000000");
+        for (const auto mode : {Theme::Light, Theme::Dark}) {
+            const bool light = mode == Theme::Light;
+            // Each mode needs a fresh Theme: setMode() re-applies the last
+            // override, which would otherwise hide the baked dark accent.
+            Theme isolated(tokenDir.path() + "/config", tokenDir.path() + "/state",
+                           tokenDir.path() +
+                               (light ? "/theme-light.ini" : "/theme-dark.ini"));
+            isolated.setMode(mode);
+            {
+                const auto baked = isolated.colors();
+                check(baked.value("accent").value<QColor>() ==
+                          (light ? QColor("#8b492d") : QColor("#e6b599")),
+                      "baked palette preserves its exact accent");
+                check(accentTextReadable(baked),
+                      "baked palette accent text meets contrast on every surface");
+            }
+            for (const QColor &requested :
+                 {QColor("#007aff"), QColor("#f5c400"), QColor("#af52de")}) {
+                isolated.overrideAccent(requested);
+                const auto colors = isolated.colors();
+                check(colors.value("accent").value<QColor>() == requested,
+                      "accent override stays exactly as requested");
+                check(accentTextReadable(colors),
+                      "override accent text meets contrast on every surface");
+                const QColor onAccent = colors.value("onAccent").value<QColor>();
+                const QColor expected =
+                    contrastRatio(white, requested) >= contrastRatio(black, requested)
+                        ? white : black;
+                check(onAccent == expected,
+                      "onAccent chooses the higher-contrast white or black ink");
+                check(contrastRatio(onAccent, requested) >= 4.5,
+                      "onAccent meets contrast against the accent fill");
+                if (expected == white)
+                    check(onAccent == white, "onAccent is white when white wins");
+            }
+        }
+        // Switching Light <-> Dark re-derives accentText even though the
+        // requested accent override value is unchanged.
+        Theme isolated(tokenDir.path() + "/config", tokenDir.path() + "/state",
+                       tokenDir.path() + "/theme.ini");
+        isolated.setMode(Theme::Light);
+        isolated.overrideAccent(QColor("#007aff"));
+        const auto lightColors = isolated.colors();
+        isolated.setMode(Theme::Dark);
+        const auto darkColors = isolated.colors();
+        check(darkColors.value("accent").value<QColor>() == QColor("#007aff"),
+              "accent override survives a Light to Dark switch");
+        check(lightColors.value("accentText").value<QColor>() !=
+                  darkColors.value("accentText").value<QColor>(),
+              "accentText is recomputed for the new surface tokens");
+        check(accentTextReadable(lightColors) && accentTextReadable(darkColors),
+              "recomputed accent text stays readable in both modes");
+        // The baked light accent #8b492d needs white onAccent.
+        isolated.setMode(Theme::Light);
+        isolated.overrideAccent(QColor("#8b492d"));
+        const auto lightAccent = isolated.colors();
+        check(lightAccent.value("accent").value<QColor>() == QColor("#8b492d"),
+              "#8b492d override in Light keeps the exact accent");
+        check(lightAccent.value("onAccent").value<QColor>() == white,
+              "#8b492d override in Light yields white onAccent");
+        check(accentTextReadable(lightAccent),
+              "#8b492d override in Light keeps accent text readable");
+    }
+
+    // 9. Restore System so any downstream tests see a clean baseline.
     theme->setMode(Theme::System);
     QTest::qWait(50);
     check(theme->mode() == Theme::System,

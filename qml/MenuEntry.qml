@@ -19,14 +19,14 @@ MenuItem {
     } }
     contentItem: Loader { active: entry.visible; sourceComponent: Item {
         opacity: entry.enabled ? 1 : SpunStyle.disabledOpacity
-        Glyph { visible: entry.glyphName.length > 0; x: 12; anchors.verticalCenter: parent.verticalCenter; name: entry.glyphName; ink: entry.highlighted ? entry.app.accent : entry.app.mutedInk }
+        Glyph { visible: entry.glyphName.length > 0; x: 12; anchors.verticalCenter: parent.verticalCenter; name: entry.glyphName; ink: entry.highlighted ? entry.app.accentText : entry.app.mutedInk }
         SpunText { x: 44; anchors.verticalCenter: parent.verticalCenter; width: parent.width - x - 12 - trailing.width - 8; text: entry.text; font: entry.font; color: entry.app.ink; elide: Text.ElideRight }
         Item {
             id: trailing
             anchors.right: parent.right; anchors.rightMargin: 12; anchors.verticalCenter: parent.verticalCenter
             width: entry.checkable ? 22 : shortcutLabel.implicitWidth; height: 24
             SpunText { id: shortcutLabel; visible: !entry.checkable; anchors.centerIn: parent; text: entry.hint; color: entry.app.mutedInk; font.family: SpunStyle.family; font.pixelSize: SpunStyle.caption }
-            Glyph { visible: entry.checkable && entry.checked; anchors.centerIn: parent; name: "check"; ink: entry.app.accent }
+            Glyph { visible: entry.checkable && entry.checked; anchors.centerIn: parent; name: "check"; ink: entry.app.accentText }
         }
     } }
 }

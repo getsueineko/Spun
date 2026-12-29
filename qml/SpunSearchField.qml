@@ -48,7 +48,7 @@ TextField {
         y: field.raisedLabel ? 7 : (field.height - implicitHeight) / 2
         text: field.labelText
         font.pixelSize: field.raisedLabel ? SpunStyle.caption : SpunStyle.body
-        color: field.activeFocus ? field.app.accent : field.app.mutedInk
+        color: field.activeFocus ? field.app.accentText : field.app.mutedInk
         Behavior on y {
             NumberAnimation {
                 duration: SpunStyle.feedback

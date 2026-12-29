@@ -9,6 +9,11 @@
 #include <QJsonObject>
 #include <QSaveFile>
 
+// AVFoundation on macOS rejects buffers without a known audio extension.
+static QString audioBufferFile(const QTemporaryDir &directory, int bitrate) {
+  return directory.filePath(bitrate ? "audio.mp3" : "audio.flac");
+}
+
 RemoteLibrary::RemoteLibrary(const QString &directory, bool restore,
                              QObject *parent, RemoteMusicApi *api)
     : QObject(parent),
@@ -401,15 +406,15 @@ void RemoteLibrary::prefetch() {
   m_prefetchKey = key;
   const auto generation = m_prefetchGeneration;
   auto buffer = std::make_shared<QTemporaryDir>();
+  const auto path = audioBufferFile(*buffer, m_api.bitrate());
   m_prefetched = buffer;
   m_api.download(
-      row, buffer->filePath("audio"),
-      [this, buffer, key, generation](const QVariantMap &,
-                                      const QString &error) {
+      row, path,
+      [this, buffer, path, key, generation](const QVariantMap &,
+                                            const QString &error) {
         if (generation != m_prefetchGeneration || key != m_prefetchKey)
           return;
-        m_prefetchReady =
-            error.isEmpty() && QFileInfo::exists(buffer->filePath("audio"));
+        m_prefetchReady = error.isEmpty() && QFileInfo::exists(path);
         if (!m_prefetchReady)
           m_prefetched.reset();
       },
@@ -426,20 +431,21 @@ void RemoteLibrary::loadCurrent() {
   if (key == m_prefetchKey && m_prefetchReady &&
       m_prefetchBitrate == m_api.bitrate()) {
     m_audio = m_prefetched;
+    const auto path = audioBufferFile(*m_audio, m_prefetchBitrate);
     m_audioKey = key;
     cancelPrefetch();
-    m_player.resolveExternal(key,
-                             QUrl::fromLocalFile(m_audio->filePath("audio")));
+    m_player.resolveExternal(key, QUrl::fromLocalFile(path));
     m_prefetchTimer.start();
     return;
   }
   cancelPrefetch();
   auto buffer = std::make_shared<QTemporaryDir>();
+  const auto path = audioBufferFile(*buffer, m_api.bitrate());
   m_buffering = true;
   emit changed();
-  m_api.download(row, buffer->filePath("audio"),
-                 [this, buffer, key, generation](const QVariantMap &,
-                                                 const QString &error) {
+  m_api.download(row, path,
+                 [this, buffer, path, key, generation](const QVariantMap &,
+                                                       const QString &error) {
                    if (generation != m_audioGeneration ||
                        key != m_player.trackKey())
                      return;
@@ -451,8 +457,8 @@ void RemoteLibrary::loadCurrent() {
                    }
                    m_audio = buffer;
                    m_audioKey = key;
-                   m_player.resolveExternal(
-                       key, QUrl::fromLocalFile(buffer->filePath("audio")));
+                   m_player.resolveExternal(key,
+                                            QUrl::fromLocalFile(path));
                    m_prefetchTimer.start();
                  });
 }

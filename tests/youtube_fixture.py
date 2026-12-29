@@ -15,8 +15,12 @@ if op=='check':result['ready']=True
 elif op=='buffer':
     if req['id']=='fixture0003':time.sleep(2)
     if req['id']=='fixture0004':result={'ok':False,'error':'Unavailable'}
+    elif req['id']=='fixture0005':
+        path=Path(req['directory'])/'escaped.flac';path.symlink_to(os.environ['SPUN_YOUTUBE_FIXTURE_AUDIO']);result['file']=str(path)
     else:
         path=Path(req['directory'])/'song.flac';shutil.copyfile(os.environ['SPUN_YOUTUBE_FIXTURE_AUDIO'],path);result['file']=str(path)
+    if os.environ.get('SPUN_YOUTUBE_FIXTURE_LOG'):
+        with open(os.environ['SPUN_YOUTUBE_FIXTURE_LOG'],'a') as log:log.write(f"buffer {req['id']}\n")
 elif op=='lyrics':result['lines']=[{'start':0,'end':5000,'text':'First light through the window'},{'start':5000,'end':30000,'text':'A quiet room, a new day'}]
 elif op=='search':
     if req['query']=='slow':time.sleep(2)

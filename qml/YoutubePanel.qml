@@ -208,14 +208,14 @@ Rectangle {
         }
     }
     LibraryDialog {
-        id:nameDialog; objectName:"youtubeNameDialog"; palette.window:panel.app.surface;palette.windowText:panel.app.ink;palette.text:panel.app.ink;palette.base:panel.app.inset;palette.buttonText:panel.app.accent; title: panel.renameId.length?"Rename playlist":"New playlist";modal:true;focus:true;width:Math.min(320,panel.width-32);x:(panel.width-width)/2;y:Math.max(16,Math.min(180,panel.height-height-16))
+        id:nameDialog; objectName:"youtubeNameDialog"; palette.window:panel.app.surface;palette.windowText:panel.app.ink;palette.text:panel.app.ink;palette.base:panel.app.inset;palette.buttonText:panel.app.accentText; title: panel.renameId.length?"Rename playlist":"New playlist";modal:true;focus:true;width:Math.min(320,panel.width-32);x:(panel.width-width)/2;y:Math.max(16,Math.min(180,panel.height-height-16))
         standardButtons:Dialog.Save|Dialog.Cancel
         onOpened:{nameField.forceActiveFocus();nameField.selectAll();standardButton(Dialog.Save).enabled=nameField.text.trim().length>0}
         onAccepted:{if(panel.renameId.length)youtube.renamePlaylist(panel.renameId,nameField.text);else {const id=youtube.createPlaylist(nameField.text);if(playlistPicker.visible){youtube.addToPlaylist(id,panel.selected);playlistPicker.close()}}}
         contentItem:SpunSearchField {app:panel.app;searchIcon:false;id:nameField;objectName:"youtubePlaylistName";color:panel.app.ink;placeholderTextColor:panel.app.mutedInk;maximumLength:100;labelText:"Playlist name";onTextChanged:if(nameDialog.visible)nameDialog.standardButton(Dialog.Save).enabled=text.trim().length>0}
     }
     LibraryDialog {
-        id:playlistPicker; palette.window:panel.app.surface;palette.windowText:panel.app.ink;palette.text:panel.app.ink;palette.buttonText:panel.app.accent;title:"Add to playlist";modal:true;focus:true;width:Math.min(320,panel.width-32);x:(panel.width-width)/2;y:Math.max(16,Math.min(180,panel.height-height-16));standardButtons:Dialog.Cancel
+        id:playlistPicker; palette.window:panel.app.surface;palette.windowText:panel.app.ink;palette.text:panel.app.ink;palette.buttonText:panel.app.accentText;title:"Add to playlist";modal:true;focus:true;width:Math.min(320,panel.width-32);x:(panel.width-width)/2;y:Math.max(16,Math.min(180,panel.height-height-16));standardButtons:Dialog.Cancel
         contentItem: Column {
             spacing: 6
             ListView {
@@ -232,6 +232,6 @@ Rectangle {
             SpunButton {text:"New playlist…";onClicked:{panel.renameId="";nameField.text="";nameDialog.open()}}
         }
     }
-    LibraryDialog {id:deleteDialog; acceptText:"Delete"; palette.window:panel.app.surface;palette.windowText:panel.app.ink;palette.buttonText:panel.app.accent;title:"Delete this playlist?";modal:true;focus:true;width:Math.min(320,panel.width-32);x:(panel.width-width)/2;y:Math.max(16,Math.min(180,panel.height-height-16));standardButtons:Dialog.Ok|Dialog.Cancel;onAccepted:youtube.deletePlaylist(youtube.page.slice(9));contentItem:SpunText {text:"This removes the saved list from this device.";wrapMode:Text.WordWrap;color:panel.app.ink}}
-    LibraryDialog {id:historyDialog; acceptText:"Clear"; palette.window:panel.app.surface;palette.windowText:panel.app.ink;palette.buttonText:panel.app.accent;title:"Clear listening history?";modal:true;focus:true;width:Math.min(320,panel.width-32);x:(panel.width-width)/2;y:Math.max(16,Math.min(180,panel.height-height-16));standardButtons:Dialog.Ok|Dialog.Cancel;onAccepted:youtube.clearHistory();contentItem:SpunText {text:"This clears YouTube listening history stored on this device.";wrapMode:Text.WordWrap;color:panel.app.ink}}
+    LibraryDialog {id:deleteDialog; acceptText:"Delete"; palette.window:panel.app.surface;palette.windowText:panel.app.ink;palette.buttonText:panel.app.accentText;title:"Delete this playlist?";modal:true;focus:true;width:Math.min(320,panel.width-32);x:(panel.width-width)/2;y:Math.max(16,Math.min(180,panel.height-height-16));standardButtons:Dialog.Ok|Dialog.Cancel;onAccepted:youtube.deletePlaylist(youtube.page.slice(9));contentItem:SpunText {text:"This removes the saved list from this device.";wrapMode:Text.WordWrap;color:panel.app.ink}}
+    LibraryDialog {id:historyDialog; acceptText:"Clear"; palette.window:panel.app.surface;palette.windowText:panel.app.ink;palette.buttonText:panel.app.accentText;title:"Clear listening history?";modal:true;focus:true;width:Math.min(320,panel.width-32);x:(panel.width-width)/2;y:Math.max(16,Math.min(180,panel.height-height-16));standardButtons:Dialog.Ok|Dialog.Cancel;onAccepted:youtube.clearHistory();contentItem:SpunText {text:"This clears YouTube listening history stored on this device.";wrapMode:Text.WordWrap;color:panel.app.ink}}
 }

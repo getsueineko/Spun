@@ -43,9 +43,10 @@ public:
   void reload();
 
   // Override the "accent" entry without re-reading the TOML. Used by the
-  // macOS port to surface the system accent colour; recomputes "muted" and
-  // "onAccent" so dependent bindings (foreground text on accent backgrounds,
-  // selection tints) stay readable, refreshes QPalette, and emits changed()
+  // macOS port to surface the system accent colour; keeps "accent" exact for
+  // fills/borders/highlights and recomputes "accentText" (readable foreground
+  // ink), "muted", and "onAccent" (white/black by actual contrast) so
+  // dependent bindings stay readable, refreshes QPalette, and emits changed()
   // when something actually moved.
   void overrideAccent(const QColor &accent);
 

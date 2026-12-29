@@ -14,7 +14,7 @@ Button {
     contentItem: SpunText {
         text: control.text
         font.pixelSize: SpunStyle.body; font.weight: Font.Medium
-        color: !control.enabled ? theme.colors.text : control.filled ? theme.colors.onAccent : theme.colors.accent
+        color: !control.enabled ? theme.colors.text : control.filled ? theme.colors.onAccent : theme.colors.accentText
         elide: Text.ElideRight
         horizontalAlignment: Text.AlignHCenter; verticalAlignment: Text.AlignVCenter
         opacity: control.enabled ? 1 : SpunStyle.disabledOpacity

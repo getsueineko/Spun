@@ -74,7 +74,7 @@ Popup {
                     contentItem: Item {
                         SpunText { height: 20; maximumLineCount: 1; x: 12; y: 8; width: parent.width - 54; text: choice.modelData.title; color: picker.app.ink; font.pixelSize: SpunStyle.body; elide: Text.ElideRight }
                         SpunText { x: 12; y: 31; text: choice.modelData.trackCount + (choice.modelData.trackCount === 1 ? " track" : " tracks"); color: picker.app.mutedInk; font.pixelSize: SpunStyle.caption }
-                        Glyph { visible: picker.selected.id === choice.modelData.id; anchors.right: parent.right; anchors.rightMargin: 12; anchors.verticalCenter: parent.verticalCenter; name: "check"; ink: picker.app.accent }
+                        Glyph { visible: picker.selected.id === choice.modelData.id; anchors.right: parent.right; anchors.rightMargin: 12; anchors.verticalCenter: parent.verticalCenter; name: "check"; ink: picker.app.accentText }
                     }
                 }
                 SpunText { anchors.centerIn: parent; width: parent.width - 24; visible: !choices.count; text: picker.error.length ? "" : "No saved queues yet. Save one from Queue → ⋯."; color: picker.app.mutedInk; font.pixelSize: SpunStyle.body; wrapMode: Text.WordWrap; horizontalAlignment: Text.AlignHCenter }
@@ -95,7 +95,7 @@ Popup {
                 background: SpunStateLayer { radius: SpunStyle.rowRadius; color: picker.app.ink; pressed: skip.down; hovered: skip.hovered; focused: skip.visualFocus }
             }
             SpunText { objectName: "savedQueueError"; y: skip.y + skip.height + 4; width: parent.width - 44; height: 42; text: picker.error; color: theme.colors.error; font.pixelSize: SpunStyle.caption; wrapMode: Text.WordWrap; elide: Text.ElideRight }
-            IconButton { objectName: "refreshSavedQueueChoices"; visible: picker.error.length > 0; x: parent.width - width; y: skip.y + skip.height + 4; glyphName: "refresh"; tip: "Refresh saved queues"; ink: picker.app.accent; onClicked: picker.refresh() }
+            IconButton { objectName: "refreshSavedQueueChoices"; visible: picker.error.length > 0; x: parent.width - width; y: skip.y + skip.height + 4; glyphName: "refresh"; tip: "Refresh saved queues"; ink: picker.app.accentText; onClicked: picker.refresh() }
             SpunButton { objectName: "cancelSavedQueuePicker"; x: parent.width - 188; y: parent.height - 40; width: 80; text: "Cancel"; onClicked: picker.close() }
             SpunButton { objectName: "appendSavedQueueConfirm"; x: parent.width - width; y: parent.height - 40; width: 100; tonal: true; text: "Add songs"; enabled: !!picker.selected.id && !picker.error.length; onClicked: picker.submit() }
         }

@@ -11,6 +11,7 @@
 #include <QJsonDocument>
 #include <QJsonObject>
 #include <QQmlContext>
+#include <QScopeGuard>
 #include <QSignalSpy>
 #include <QTest>
 #include <iostream>
@@ -408,6 +409,76 @@ int exerciseYoutube(Player &local, Youtube &yt, QQuickWindow *window,
         "corrupt library is not overwritten");
   check(Youtube::cleanItem({{"id", "../bad"}, {"kind", "song"}}).isEmpty(),
         "invalid provider identity rejected");
+  {
+    const auto realTemp = temp + "/symlink-target";
+    const auto linkedTemp = temp + "/symlink-tmp";
+    const auto logPath = temp + "/youtube-fixture.log";
+    QDir().mkpath(realTemp);
+    check(QFile::link(realTemp, linkedTemp),
+          "symlinked temporary directory fixture ready");
+    const auto savedTmp = qgetenv("TMPDIR");
+    const auto savedLog = qgetenv("SPUN_YOUTUBE_FIXTURE_LOG");
+    const bool hadTmp = qEnvironmentVariableIsSet("TMPDIR");
+    const bool hadLog = qEnvironmentVariableIsSet("SPUN_YOUTUBE_FIXTURE_LOG");
+    auto restoreEnvironment = qScopeGuard([&] {
+      if (hadTmp)
+        qputenv("TMPDIR", savedTmp);
+      else
+        qunsetenv("TMPDIR");
+      if (hadLog)
+        qputenv("SPUN_YOUTUBE_FIXTURE_LOG", savedLog);
+      else
+        qunsetenv("SPUN_YOUTUBE_FIXTURE_LOG");
+    });
+    auto logCount = [&](const QString &line) {
+      QFile logFile(logPath);
+      if (!logFile.open(QIODevice::ReadOnly))
+        return 0;
+      int count = 0;
+      while (!logFile.atEnd())
+        if (QString::fromUtf8(logFile.readLine()).trimmed() == line)
+          ++count;
+      return count;
+    };
+    qputenv("TMPDIR", QFile::encodeName(linkedTemp));
+    qputenv("SPUN_YOUTUBE_FIXTURE_LOG", QFile::encodeName(logPath));
+    p->setShuffle(false);
+    p->setRepeatMode(0);
+    p->setVinylAlbumMode(false);
+    p->clear();
+    yt.playItems({first, second});
+    check(until([&] { return p->position() > 1200 && p->error().isEmpty(); }),
+          "playback succeeds under symlinked TMPDIR");
+    check(until([&] { return logCount("buffer fixture0002") >= 1; }),
+          "next track prefetch completes under symlinked TMPDIR");
+    // The fixture logs before the helper exits and its callback runs.
+    QTest::qWait(1000);
+    const auto prefetched = logCount("buffer fixture0002");
+    p->next(false, true);
+    check(until([&] { return p->position() > 100 && p->error().isEmpty(); }),
+          "prefetched track plays under symlinked TMPDIR");
+    check(prefetched == 1 && logCount("buffer fixture0002") == 1,
+          "prefetched buffer is reused for the next track");
+    p->pause();
+    auto escaped = first;
+    escaped["id"] = "fixture0005";
+    p->clear();
+    yt.playItems({first, escaped});
+    check(until([&] { return logCount("buffer fixture0005") >= 1; }),
+          "prefetch requests escaped symlink fixture");
+    QTest::qWait(1000);
+    p->next(false, true);
+    check(until([&] { return !p->error().isEmpty(); }),
+          "prefetched file outside temp directory is rejected");
+    QTest::qWait(150);
+    check(!p->playing(), "escaped prefetched file never plays");
+    p->clear();
+    yt.playItem(escaped);
+    check(until([&] { return !p->error().isEmpty(); }),
+          "play path rejects file outside temp directory via symlink");
+    check(!p->playing(), "escaped play path file does not play");
+    p->clear();
+  }
   std::cout << "YouTube checks " << checks << ", failures " << failures
             << std::endl;
   return failures ? 1 : 0;

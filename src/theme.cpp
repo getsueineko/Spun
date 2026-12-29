@@ -38,6 +38,29 @@ static QColor supportingText(QColor fg, QColor bg, QColor card, QColor accent) {
   }
   return fg;
 }
+// Accent used as foreground ink (text/icons). Keeps the requested accent hue
+// when it is already readable on every surface; otherwise blends toward the
+// theme's text colour until small text meets 4.5:1.
+static QColor accentTextFor(QColor accent, QColor fg, QColor bg, QColor card) {
+  const std::array surfaces{bg,
+                            card,
+                            mix(card, fg, .07),
+                            mix(card, accent, .13),
+                            mix(card, fg, .10),
+                            mix(mix(card, accent, .13), accent, .10),
+                            mix(mix(card, accent, .13), fg, .10)};
+  const auto readable = [&](QColor candidate) {
+    return std::all_of(surfaces.begin(), surfaces.end(), [&](QColor surface) {
+      return contrast(candidate, surface) >= 4.5;
+    });
+  };
+  if (readable(accent)) return accent;
+  for (int step = 5; step <= 100; step += 5) {
+    const auto candidate = mix(accent, fg, step / 100.);
+    if (readable(candidate)) return candidate;
+  }
+  return fg;
+}
 // Bake the Light and Dark palettes once: they are the same tokens Noctalia
 // would have exported for the corresponding Noctalia scheme (see
 // main.cpp::themeCss), so the look stays in step with the rest of the UI
@@ -48,6 +71,7 @@ QVariantMap Theme::bakedLightColors() {
     {"text",    QColor("#342d29")},
     {"card",    QColor("#e9e0d5")},
     {"accent",  QColor("#8b492d")},
+    {"accentText", accentTextFor(QColor("#8b492d"), QColor("#342d29"), QColor("#f6f0e8"), QColor("#e9e0d5"))},
     {"onAccent",QColor("#ffffff")},
     {"muted",   QColor("#7a6f68")},
     {"outline", mix(QColor("#e9e0d5"), QColor("#342d29"), .18)},
@@ -62,6 +86,7 @@ QVariantMap Theme::bakedDarkColors() {
     {"text",    QColor("#eee5dc")},
     {"card",    QColor("#24252b")},
     {"accent",  QColor("#e6b599")},
+    {"accentText", accentTextFor(QColor("#e6b599"), QColor("#eee5dc"), QColor("#17191f"), QColor("#24252b"))},
     {"onAccent",QColor("#392619")},
     {"muted",   QColor("#a8a098")},
     {"outline", mix(QColor("#24252b"), QColor("#eee5dc"), .18)},
@@ -129,13 +154,15 @@ void Theme::reload() {
     QColor bg = tokens.value("window_bg_color", QColor("#191919"));
     QColor fg = tokens.value("window_fg_color", QColor("#ededed"));
     QColor card = tokens.value("card_bg_color", QColor("#262626"));
+    const QColor accent = tokens.value("accent_bg_color", QColor("#b8c4cf"));
     QVariantMap next{
         {"surface", bg},
         {"text", fg},
         {"card", card},
-        {"accent", tokens.value("accent_bg_color", QColor("#b8c4cf"))},
+        {"accent", accent},
+        {"accentText", accentTextFor(accent, fg, bg, card)},
         {"onAccent", tokens.value("accent_fg_color", QColor("#253440"))},
-        {"muted", supportingText(fg, bg, card, tokens.value("accent_bg_color", QColor("#b8c4cf")))},
+        {"muted", supportingText(fg, bg, card, accent)},
         {"outline", mix(card, fg, .18)},
         {"hover", mix(card, fg, .07)},
         {"pressed", mix(card, fg, .13)},
@@ -280,18 +307,28 @@ void Theme::overrideAccent(const QColor &accent) {
 }
 void Theme::applyOverrideAccent(const QColor &accent, bool emitSignal) {
   if (m_colors.isEmpty()) return; // First reload() will replay the override.
-  const QColor prevAccent = m_colors.value("accent").value<QColor>();
-  if (prevAccent == accent && !emitSignal) return;
   const QColor bg = m_colors.value("surface").value<QColor>();
   const QColor fg = m_colors.value("text").value<QColor>();
   const QColor card = m_colors.value("card").value<QColor>();
+  const QColor accentText = accentTextFor(accent, fg, bg, card);
+  const QColor muted = supportingText(fg, bg, card, accent);
+  const QColor onAccent = contrast(accent, QColor("#ffffff")) >=
+                                  contrast(accent, QColor("#000000"))
+                              ? QColor("#ffffff") : QColor("#000000");
+  // Recompute even when the accent value is unchanged: a Light/Dark switch or
+  // new surface/card/text tokens change the contrast result too.
+  const bool moved = m_colors.value("accent").value<QColor>() != accent ||
+                     m_colors.value("accentText").value<QColor>() != accentText ||
+                     m_colors.value("muted").value<QColor>() != muted ||
+                     m_colors.value("onAccent").value<QColor>() != onAccent;
   m_colors["accent"] = accent;
-  m_colors["muted"] = supportingText(fg, bg, card, accent);
-  m_colors["onAccent"] = contrast(accent, fg) >= contrast(accent, QColor("#000000"))
-                             ? QColor("#ffffff") : QColor("#000000");
+  m_colors["accentText"] = accentText;
+  m_colors["muted"] = muted;
+  m_colors["onAccent"] = onAccent;
+  if (!moved && !emitSignal) return;
   QPalette palette = qApp->palette();
   palette.setColor(QPalette::Highlight, accent);
-  palette.setColor(QPalette::HighlightedText, m_colors["onAccent"].value<QColor>());
+  palette.setColor(QPalette::HighlightedText, onAccent);
   qApp->setPalette(palette);
-  if (emitSignal) emit changed();
+  if (emitSignal && moved) emit changed();
 }

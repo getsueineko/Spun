@@ -6,6 +6,7 @@ AbstractButton {
     property color ink: theme.colors.text
     property color mutedInk: theme.colors.muted
     property color accent: theme.colors.accent
+    property color accentText: theme.colors.accentText
     property bool selected: false
     property bool pill: true
     implicitHeight: 36
@@ -24,7 +25,7 @@ AbstractButton {
         border.color: control.accent
     }
     contentItem: SpunText {
-        text: control.text; color: control.selected ? control.accent : control.mutedInk
+        text: control.text; color: control.selected ? control.accentText : control.mutedInk
         font.family: SpunStyle.family; font.pixelSize: SpunStyle.body; font.weight: Font.Medium
         horizontalAlignment: Text.AlignHCenter; verticalAlignment: Text.AlignVCenter
         opacity: control.enabled ? 1 : SpunStyle.disabledOpacity

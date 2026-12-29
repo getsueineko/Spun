@@ -26,14 +26,16 @@ Popup {
     enter: SpunPopupEnter {}
     exit: Transition { NumberAnimation { property: "opacity"; to: 0; duration: SpunStyle.exit; easing.type: Easing.BezierSpline; easing.bezierCurve: SpunStyle.effectsCurve } }
     function show(preserveQuery) {
-        const saved = service.savedQueueChoices()
+        const saved = app.ciderSupported ? service.savedQueueChoices() : { rows: [] }
         notice = saved.error || ""; if (!preserveQuery) query = ""
         const rows = []
         const add = (kind, key, title, subtitle, artwork, index, identity) => rows.push({kind: kind, key: key, title: title || "Untitled", subtitle: subtitle, artwork: artwork || "", index: index, identity: identity || "", match: ((title || "") + " " + subtitle).normalize("NFD").replace(/[\u0300-\u036f]/g, "").toLowerCase()})
-        for (const row of service.pins) add("pin", row.path, row.title, row.type === "artists" ? "Pinned artist" : row.type === "stations" ? "Pinned station" : row.type.includes("albums") ? "Pinned album · " + (row.artist || "") : "Pinned playlist", row.artwork, -1)
-        for (const row of saved.rows || []) add("saved", row.id, row.title, "Saved queue · " + row.trackCount + (row.trackCount === 1 ? " track" : " tracks"), "", -1)
-        for (const row of app.listeningService.bookmarks) add("bookmark", row.key, row.title, "Bookmark · " + app.time(row.position) + " · " + (row.artist || ""), row.artwork, -1)
-        if (app.listeningService.session.trackCount) add("recovery", "", "Recover listening session", app.listeningService.session.title || "", "", -1)
+        if (app.ciderSupported) {
+            for (const row of service.pins) add("pin", row.path, row.title, row.type === "artists" ? "Pinned artist" : row.type === "stations" ? "Pinned station" : row.type.includes("albums") ? "Pinned album · " + (row.artist || "") : "Pinned playlist", row.artwork, -1)
+            for (const row of saved.rows || []) add("saved", row.id, row.title, "Saved queue · " + row.trackCount + (row.trackCount === 1 ? " track" : " tracks"), "", -1)
+            for (const row of app.listeningService.bookmarks) add("bookmark", row.key, row.title, "Bookmark · " + app.time(row.position) + " · " + (row.artist || ""), row.artwork, -1)
+            if (app.listeningService.session.trackCount) add("recovery", "", "Recover listening session", app.listeningService.session.title || "", "", -1)
+        }
         targets = rows; open()
         if (app.useCider) { waitingForQueue = true; app.ciderService.refreshQueue(); receiveQueue() }
         else addQueue()
@@ -65,11 +67,14 @@ Popup {
             close(); app.deckPlayer.select(row.index)
             if (!app.miniMode) app.revealQueueTrack(row.index)
         } else if (row.kind === "bookmark") {
+            if (!app.ciderSupported) return
             if (app.actionService.busy || app.ciderService.controlBusy || app.listeningService.busy) { notice = "Cider is busy. Try again when it finishes."; return }
             close(); app.useCider = true; app.listeningService.playBookmark(row.key)
         } else if (row.kind === "recovery") {
+            if (!app.ciderSupported) return
             close(); app.useCider = true; app.showRecovery()
         } else {
+            if (!app.ciderSupported) return
             const kind = row.kind, key = row.key
             close(); app.useCider = true; app.libraryOpen = true; service.openQuickTarget(kind, key)
         }
@@ -125,10 +130,10 @@ Popup {
                         SpunText { height: 16; maximumLineCount: 1; x: 64; y: 33; width: parent.width - (row.modelData.kind === "bookmark" ? 112 : 76); text: row.modelData.subtitle; color: jump.app.mutedInk; font.pixelSize: SpunStyle.caption; elide: Text.ElideRight }
                     }
                 }
-                SpunText { objectName: "quickJumpEmptyState"; anchors.centerIn: parent; width: parent.width - 24; visible: choices.count === 0; text: jump.waitingForQueue ? "Loading queue…" : jump.query.trim().length ? "No matches" : "Your pins, bookmarks, saved queues and loaded queue appear here."; wrapMode: Text.WordWrap; horizontalAlignment: Text.AlignHCenter; color: jump.app.mutedInk; font.pixelSize: SpunStyle.body }
+                SpunText { objectName: "quickJumpEmptyState"; anchors.centerIn: parent; width: parent.width - 24; visible: choices.count === 0; text: jump.waitingForQueue ? "Loading queue…" : jump.query.trim().length ? "No matches" : jump.app.ciderSupported ? "Your pins, bookmarks, saved queues and loaded queue appear here." : "Your loaded queue appears here."; wrapMode: Text.WordWrap; horizontalAlignment: Text.AlignHCenter; color: jump.app.mutedInk; font.pixelSize: SpunStyle.body }
             }
             SpunText { anchors.bottom: parent.bottom; height: 42; width: parent.width - 44; text: jump.notice; visible: text.length > 0; wrapMode: Text.WordWrap; font.pixelSize: SpunStyle.caption; color: jump.app.mutedInk }
-            IconButton { anchors.right: parent.right; anchors.bottom: parent.bottom; visible: jump.notice.length > 0; glyphName: "refresh"; tip: "Refresh Quick jump"; ink: jump.app.accent; objectName: "quickJumpRefresh"; onClicked: jump.show(true) }
+            IconButton { anchors.right: parent.right; anchors.bottom: parent.bottom; visible: jump.notice.length > 0; glyphName: "refresh"; tip: "Refresh Quick jump"; ink: jump.app.accentText; objectName: "quickJumpRefresh"; onClicked: jump.show(true) }
         }
     }
 }

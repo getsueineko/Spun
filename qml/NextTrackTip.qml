@@ -28,7 +28,7 @@ SpunToolTip {
                 Image { id: art; anchors.fill: parent; source: peek.track.artwork || ""; sourceSize: Qt.size(104,104); fillMode: Image.PreserveAspectCrop; asynchronous: true; cache: false }
                 Glyph { anchors.centerIn: parent; visible: art.status !== Image.Ready; name: "disc"; ink: peek.app.mutedInk }
             }
-            SpunText { x: 64; y: 1; width: parent.width - 64; text: "Up next"; color: peek.app.accent; font.pixelSize: SpunStyle.caption }
+            SpunText { x: 64; y: 1; width: parent.width - 64; text: "Up next"; color: peek.app.accentText; font.pixelSize: SpunStyle.caption }
             SpunText { objectName: "nextTrackTitle"; x: 64; y: 19; width: parent.width - 64; text: peek.summary; color: peek.app.ink; font.pixelSize: SpunStyle.body; elide: Text.ElideRight }
             SpunText { x: 64; y: 40; width: parent.width - 64; text: peek.track.artist || ""; color: peek.app.mutedInk; font.pixelSize: SpunStyle.caption; elide: Text.ElideRight }
         }

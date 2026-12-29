@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # Finalize Spun.app after macdeployqt: copy QML plugins, rewrite rpaths and
-# sign the bundle so it runs standalone on macOS 14+. Ad-hoc signing is the
+# sign the bundle so it runs standalone on macOS 15+. Ad-hoc signing is the
 # default; Developer ID and Hardened Runtime are opt-in build settings.
 #
 # macdeployqt leaves every Qt framework with an @loader_path/../../../ rpath
@@ -11,7 +11,7 @@
 # dyld resolve every dependency to the bundle.
 #
 # Codesigning the inner frameworks consistently with the bundle is required
-# by macOS 14+ for the nested code to load. An ad-hoc signature does not make
+# by macOS 15+ for the nested code to load. An ad-hoc signature does not make
 # Gatekeeper treat a downloaded app as identified or notarized.
 set -euo pipefail
 

@@ -197,7 +197,7 @@ int exerciseMediaUi(Player &player, QQuickWindow *window, const QString &temp, c
             check(background.alpha()==255,"reverse text surface is opaque");
             check(contrast(title->property("color").value<QColor>(),background)>=4.5,"rendered reverse title has readable contrast");
             check(contrast(window->property("mutedInk").value<QColor>(),background)>=4.5,"rendered reverse supporting text has readable contrast");
-            check(contrast(window->property("accent").value<QColor>(),background)>=4.5,"rendered reverse active track has readable contrast");
+            check(contrast(window->property("accentText").value<QColor>(),background)>=4.5,"rendered reverse active track has readable contrast");
             auto *list=item("albumTrackList");check(list&&list->hasActiveFocus(),"flip moves keyboard focus into album details");
             if(!captures.isEmpty()){QDir().mkpath(captures);check(frame.save(captures+"/reverse-"+medium+(light?"-light":"-dark")+".png"),"reverse capture saved");}
             QMetaObject::invokeMethod(window,"flipDisc");QTest::qWait(30);

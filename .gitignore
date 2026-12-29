@@ -6,6 +6,7 @@
 !/.github/workflows/
 !/CMakeLists.txt
 !/README.md
+!/CHANGELOG.md
 !/LICENSE
 !/NOTICE
 !/AGENTS.md

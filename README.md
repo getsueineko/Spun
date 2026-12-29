@@ -24,17 +24,17 @@
   <a href="#license">License</a>
 </p>
 
-Play local music, browse YouTube Music anonymously, connect to Jellyfin, Navidrome or Subsonic, or control Apple Music through Cider. Spun puts your album artwork on a spinning CD, vinyl record, cassette or TP-7-inspired recorder, with an interface inspired by Material Design 3. Optional 3D players add physical depth and lighting that follows Noctalia's wallpaper palette.
+Play local music, browse YouTube Music anonymously, connect to Jellyfin, Navidrome or Subsonic, or, on Linux, control Apple Music through Cider. Spun puts your album artwork on a spinning CD, vinyl record, cassette or TP-7-inspired recorder, with an interface inspired by Material Design 3. Optional 3D players add physical depth and lighting that follows Noctalia's wallpaper palette.
 
-Linux is the primary platform. The macOS port targets Apple Silicon running macOS 14 (Sonoma) or newer; an Intel build is not provided. This checkout has been built and tested on Apple Silicon with Homebrew Qt 6.12.0.
+Linux is the primary platform. The macOS port targets Apple Silicon running macOS 15 (Sequoia) or newer; an Intel build is not provided. This checkout has been built and tested on Apple Silicon with Homebrew Qt 6.12.0.
 
 ### macOS port status
 
-Linux is the primary development platform and the one the project is built around. The macOS port shares the same C++/QML source and targets Apple Silicon with macOS 14 or newer. This checkout was built and packaged with Homebrew Qt 6.12.0.
+Linux is the primary development platform and the one the project is built around. The macOS port shares the same C++/QML source and targets Apple Silicon with macOS 15 or newer. This checkout was built and packaged with Homebrew Qt 6.12.0.
 
 **Works the same as Linux:**
 
-- Local library, YouTube (anonymous), Jellyfin / Navidrome / Subsonic, Cider (Apple Music) sources, queue and queue cleanup, library browser, recovery sessions, QuickJump, settings and preferences.
+- Local library, YouTube (anonymous), Jellyfin / Navidrome / Subsonic sources, queue and queue cleanup, library browser, QuickJump, settings and preferences.
 - The standalone `.app` bundle ships all Qt frameworks, QML modules, YouTube helper/setup files and demo audio, plus an ad-hoc signature. Release builds also create a compressed `.dmg` ready to attach to GitHub Releases. No Qt / TagLib / Homebrew required on the user's machine.
 - All five 3D players (CD, vinyl, cassette, recorder, TX-6 mixer), palette follow-through, scaling, motion checks, capture-and-compare self-tests that do not require a real audio device.
 - Standalone file-open, drag-and-drop, file dialogs, theming, font handling.
@@ -44,7 +44,7 @@ Linux is the primary development platform and the one the project is built aroun
 - Native application menu bar (Spun, File, View, Playback, Window, Help) with standard macOS key equivalents (Cmd+Q, Cmd+H, Cmd+W, Cmd+O, Cmd+L, Cmd+\\, Cmd+Shift+S, Cmd+Shift+R, Cmd+←/→, Cmd+,, Cmd+M for Minimize, Cmd+Opt+M for Spun's Mini Mode).
 - Native **Now Playing** support: macOS shows the active track, artist, album, cover, duration and playback state in its media controls. System play, pause, previous, next and seek commands control the source selected in Spun.
 - System accent colour from `[NSColor controlAccentColor]`, live-updated via `AppleColorPreferencesChangedNotification` with a 5 s polling fallback for ad-hoc-signed bundles where the notification is dropped.
-- Jellyfin, Subsonic and Cider credentials stored in the macOS login Keychain. Existing Cider token files are migrated after a successful Keychain write.
+- Jellyfin and Subsonic credentials stored in the macOS login Keychain.
 - Single-instance forwarding via a `QLocalServer` named after the bundle identifier: a second launch from Finder (with or without files) routes the URLs into the running instance and exits, instead of opening another window.
 - FileOpen events from Finder / Dock, captured by a `QGuiApplication` subclass and drained into `Player::addUrls` once Player is alive.
 - Custom rpath rewriting in `scripts/sign-macos-bundle.sh`: Homebrew Qt's original `LC_LOAD_DYLIB` paths are rewritten to `@executable_path/../Frameworks/...` so dyld only loads the bundled frameworks, not the developer's Homebrew copy.
@@ -54,8 +54,9 @@ Linux is the primary development platform and the one the project is built aroun
 - **No per-change macOS CI or test run.** The [macOS release workflow](.github/workflows/macos-release.yml) builds and packages releases from numeric tags; regular changes still need manual validation on an Apple Silicon Mac. The same code passes `ctest` on Linux.
 - **No Developer ID signing or Apple notarisation by default.** The ad-hoc signature keeps the app bundle integrity-checkable but does not identify the developer to Gatekeeper. On first launch, approve Spun in System Settings → Privacy & Security → Open Anyway. See [First launch on macOS](#first-launch-on-macos).
 - **No Homebrew formula or cask.** Install from the GitHub release disk image.
+- **Cider (Apple Music) is disabled on macOS.** Cider playback uses Linux's D-Bus media-player interface; the Cider source, its preferences and Cider-only queue, saved-queue, bookmark and session-recovery tools are hidden until a native macOS backend exists.
 - **No Intel build.** Apple Silicon only; x86_64 Macs are not supported.
-- **Some headless ctest cases need a real audio output device.** Playback-position checks in `spun-youtube`, `spun-immersive-media-ui`, `spun-playback-and-ui`, and `spun-remote-library` may fail when QtMultimedia has no active output. The Keychain integration tests require native macOS Keychain access. `spun-desktop-media` is excluded from the macOS CTest run because it requires D-Bus.
+- **Some headless ctest cases need a real audio output device.** Playback-position checks in `spun-youtube`, `spun-immersive-media-ui`, `spun-playback-and-ui`, and `spun-remote-library` run with the native Cocoa QPA on macOS (the offscreen platform has no macOS multimedia backend) and may still fail when QtMultimedia has no active output. All other UI tests run offscreen. The Keychain integration tests require native macOS Keychain access. `spun-desktop-media` is excluded from the macOS CTest run because it requires D-Bus.
 - **`Class X is implemented in both` warnings** on developer machines that have Homebrew's `qt` formula installed alongside the running `Spun.app`. The shipped bundle itself is clean — see [Build on macOS](#build-on-macos) for the diagnostics.
 
 **Source-available · PolyForm Noncommercial 1.0.0.** Personal and other permitted noncommercial use is free. This is not an OSI-approved open-source license. [Read the license details](#license).
@@ -80,12 +81,11 @@ There is no Homebrew formula or cask yet — install from the release disk image
 While Spun is playing, macOS can show the current track and cover in the system
 Now Playing controls. Use those controls or the keyboard media keys to play or
 pause, skip tracks, and seek when the selected source supports seeking. Commands
-follow Spun's active source, including Local, YouTube, Jellyfin, Subsonic and
-Cider.
+follow Spun's active source, including Local, YouTube, Jellyfin and Subsonic.
 
 #### Build on macOS
 
-Apple Silicon only, macOS 14 (Sonoma) or newer. This section is only for working on Spun itself or building from source. End users download the prebuilt `.app` from the release page above.
+Apple Silicon only, macOS 15 (Sequoia) or newer. This section is only for working on Spun itself or building from source. End users download the prebuilt `.app` from the release page above.
 
 Build dependencies are installed with Homebrew:
 
@@ -104,13 +104,15 @@ The script wires `CMAKE_PREFIX_PATH` to Homebrew's Qt, configures a Release buil
 For release builds, set the numeric version explicitly so the bundle metadata matches the release tag and archive:
 
 ```bash
-./scripts/build-macos.sh -DBUILD_TESTING=OFF -DSPUN_RELEASE_VERSION=1.3.3
+./scripts/build-macos.sh -DBUILD_TESTING=OFF -DSPUN_RELEASE_VERSION=1.3.4
 ```
 
-Pushing a numeric `X.Y.Z` tag (for example `1.3.3`) runs the
+Pushing a numeric `X.Y.Z` tag (for example `1.3.4`) runs the
 `macOS Release` GitHub Actions workflow. It builds the Apple Silicon disk
-image and creates the matching GitHub Release with generated notes, or replaces
-the DMG asset if that release already exists.
+image and creates the matching GitHub Release with notes from the matching
+`## X.Y.Z` section of [`CHANGELOG.md`](CHANGELOG.md), or replaces the DMG asset
+if that release already exists. If that section is missing, the workflow falls
+back to GitHub's generated notes.
 
 Without this option, development builds use the nearest numeric tag as the short version and append the commit distance to `CFBundleVersion`.
 
@@ -251,7 +253,7 @@ The license is noncommercial, so Nix requires an explicit unfree-package opt-in.
 
 **Local music:** choose **Local**, then **+** to add tracks, or drop files and folders onto Spun. **More → Add music folder** includes artist and album subfolders. Imports show progress, skip songs already in the queue and can be cancelled without adding a partial import. Directory symlinks inside the folder are not followed. Your music files are not copied or modified. **More → Play demo** plays the included original soundcheck.
 
-**Apple Music through Cider:** open Cider, sign in there, then choose **Cider** in Spun. Cider handles authentication and streaming and must remain running. Apple Music playback requires the appropriate access through Cider.
+**Apple Music through Cider (Linux only):** open Cider, sign in there, then choose **Cider** in Spun. Cider playback uses Linux's D-Bus media-player interface; on macOS the Cider source and its preferences are hidden until a native backend exists. Cider handles authentication and streaming and must remain running. Apple Music playback requires the appropriate access through Cider.
 
 For search, browsing and the full queue:
 
@@ -276,7 +278,7 @@ Choose a medium in **More → Preferences**. All four share playback controls, a
 - **Player bodies:** **Show player body** adds a turntable, portable cassette player or CD tray with a clear lid. Album changes exchange the medium with a brief sleeve or case animation. Tracks on the same album keep it in place, and playback starts immediately.
 - **3D:** enable **3D player** for modeled discs, reels, cases and tonearm parts, with metallic surfaces and lighting tinted by Noctalia's current palette. Playback controls stay in their familiar positions. Mini mode remains compact, and reverse-side details stay flat for reading.
 - **Seeking:** use the disc rim, vinyl needle or optional horizontal progress bar. Their previews stay in sync. Hold **Shift** for finer adjustments and **Esc** to cancel a drag.
-- **Albums as records:** enable **Play albums as records** in Vinyl preferences to give each album track a groove band. A needle drop selects the song and position. Local mode uses loaded album tracks in track-number order; Cider starts the album and verifies the track before seeking. Missing durations or unavailable tracks fall back to single-song seeking. The circular and horizontal bars share the album timeline, so either can select a track and position.
+- **Albums as records:** enable **Play albums as records** in Vinyl preferences to give each album track a groove band. A needle drop selects the song and position. Local mode uses loaded album tracks in track-number order; Cider (on Linux) starts the album and verifies the track before seeking. Missing durations or unavailable tracks fall back to single-song seeking. The circular and horizontal bars share the album timeline, so either can select a track and position.
 - **Reverse view:** press **F** for album details and tracks. In 2D, the disc and cassette also support double-clicking to flip. Press **Y** for lyrics when available. Local lyrics can come from matching `.lrc` or `.txt` files or embedded metadata. **View artwork** opens the full cover.
 - **Mini mode:** a compact player with controls below the medium and an optional always-on-top setting. Hover or focus Next to preview the upcoming song when known.
 
@@ -289,7 +291,7 @@ In the TP-7 view, toggle **TX–6** beside the player. It works in 2D and 3D, wi
 - The master knob controls player volume. FX I adds stereo delay; FX II enables compression. Hide or power off the mixer to bypass it.
 - The paired 3D view expands to make controls easier to reach. Buttons press inward and spring back on release.
 
-Mixing happens inside Spun. External USB hardware, recording, MIDI, synth mode and separate aux/cue outputs are not supported. With Cider, only master volume works because Cider plays its own audio. Additional tracks use private temporary audio caches, removed on unload or normal exit, with a 512 MiB limit per track (about 23 minutes).
+Mixing happens inside Spun. External USB hardware, recording, MIDI, synth mode and separate aux/cue outputs are not supported. With Cider (Linux), only master volume works because Cider plays its own audio. Additional tracks use private temporary audio caches, removed on unload or normal exit, with a 512 MiB limit per track (about 23 minutes).
 
 ### YouTube Music
 
@@ -304,14 +306,19 @@ playlists, listening history and queue references stay on this device, separatel
 from the Local queue. Playlist names and contents can be edited in the browser;
 history can be cleared from its menu. All four 2D/3D players, Mini, media keys,
 seeking, lyrics (when available) and the TX-6 audio route use the same native
-transport. Starting a song does not change the Local or Cider queue.
+transport. Starting a song does not change the Local or Cider (Linux) queue.
 
 YouTube support is optional and installs itself from the app. Open the YouTube
 panel and choose **Set up YouTube support**; it reports progress and says what
 is missing if Python 3 (with venv/pip) or Node.js is not present. The app
 contains the helper and setup files; on macOS it extracts them to the user's
-application-support directory, so setup does not need a source checkout. The
-same setup can still be run from a source checkout in a terminal:
+application-support directory, so setup does not need a source checkout. On
+macOS, Spun also looks for Node.js and Python in `~/bin`, `~/.local/bin`,
+`/opt/homebrew/bin` and `/usr/local/bin`, so Homebrew and user-local installs
+are found even when launched from Finder; runtimes from nvm, conda or other
+custom paths may need their directory added to `PATH` or symlinked into one of
+those locations. The same setup can still be run from a source checkout in a
+terminal:
 
 ```sh
 ./scripts/setup-youtube.sh
@@ -321,7 +328,7 @@ A Python interpreter that already carries `ytmusicapi` and `yt-dlp` is used as
 is, with no download. Otherwise the helper runtime is isolated in
 `runtime/youtube` in a source checkout or the app-support directory for a
 packaged macOS app; it adds no browser engine and starts no background server.
-Local and Cider playback do not need it. The Nix package does not currently
+Local playback (and Cider on Linux) does not need it. The Nix package does not currently
 bundle the optional Python runtime; use the environment overrides below with a
 separately managed runtime.
 
@@ -355,9 +362,9 @@ Albums, artists, songs, genres, search, favorites, playlists, artwork and lyrics
 
 The same 512 MiB temporary audio buffer and 20,000-entry collection limits apply. This is a music integration, using Subsonic 1.16.1 and supported OpenSubsonic extensions. Server capabilities and permissions determine available transcoding and lyrics; original Subsonic servers may require Premium. Listening reports count elapsed playback, not seeks; the protocol has no pause/stop session endpoint.
 
-### Browse through Cider
+### Browse through Cider (Linux only)
 
-Use the top-left search button to browse songs, albums, playlists and artists without leaving Spun.
+Cider browsing is available on Linux and hidden on macOS until a native backend exists. On Linux, use the top-left search button to browse songs, albums, playlists and artists without leaving Spun.
 
 - Search Apple Music, browse your library or recently played tracks, and filter songs inside albums and playlists.
 - Choose **Recently added** in Songs or Albums for newest-first browsing. Spun remembers your sorting choice.
@@ -369,6 +376,8 @@ Use the top-left search button to browse songs, albums, playlists and artists wi
 
 ### Queue and listening tools
 
+Saved queues, browsing pins, bookmarks and session recovery are Cider-only features and are hidden on macOS, where Cider is unavailable. Local queue search, selection, cleanup and Quick jump still work on macOS.
+
 - **Queue:** view artwork, search, reorder and remove tracks. The header estimates remaining listening time. Scrolling away keeps your place; **Current song** returns to playback.
 - **Multiple tracks:** Ctrl-click individual tracks or Shift-click a range. Use the selection menu to queue or move them. Drag artwork sideways to reveal Queue and drop at a position among upcoming tracks.
 - **Queue from here:** append a song and the rest of its album, playlist or saved queue in collection order, including tracks hidden by search. Spun loads remaining pages first; navigating away cancels loading.
@@ -379,15 +388,15 @@ Use the top-left search button to browse songs, albums, playlists and artists wi
 - **Bookmarks:** choose **Bookmark this moment** from the current Cider song's menu. Open it in Quick jump to resume at that position.
 - **Session recovery:** optionally enable **Remember Cider session** in Preferences. After a crash or an empty queue, choose **Recover session…** from Queue or Quick jump. Recovery asks for confirmation and only restores into an empty Cider queue. Turning the preference off removes the checkpoint.
 
-Cider changes refresh the visible queue and relevant details. Temporary connection failures preserve browsing results and offer reconnection when needed. Batch operations stop and report partial progress when Cider cannot confirm a change; uncertain playback actions are not retried automatically.
+On Linux, Cider changes refresh the visible queue and relevant details. Temporary connection failures preserve browsing results and offer reconnection when needed. Batch operations stop and report partial progress when Cider cannot confirm a change; uncertain playback actions are not retried automatically.
 
 ### Preferences and desktop integration
 
 Choose your font, interface size, background blur, animations and media appearance in **More → Preferences**. Spun follows Noctalia's colors and reduced-motion setting when available. Reduced motion also skips loading sequences and perspective tilt.
 
-Spun's desktop media entry follows the selected Local, Cider, YouTube, Jellyfin or Subsonic source, including artwork, playback state, volume and seeking. Cider may also expose its own entry. Hyprland integration depends on the compositor's supported interfaces.
+Spun's desktop media entry follows the selected Local, Cider (Linux), YouTube, Jellyfin or Subsonic source, including artwork, playback state, volume and seeking. Cider may also expose its own entry on Linux. Hyprland integration depends on the compositor's supported interfaces.
 
-**Audio settings** contains crossfade and, where supported by Cider, Automix and listening modes. **Audio quality** in the current song's menu shows what Cider reports and labels device output separately.
+**Audio settings** contains crossfade and, on Linux where supported by Cider, Automix and listening modes. **Audio quality** in the current song's menu (Linux Cider) shows what Cider reports and labels device output separately.
 
 ### Fonts
 
@@ -407,7 +416,7 @@ Immersive mode hides controls after inactivity; move the pointer or use the keyb
 | Seek backward / forward | Left / Right |
 | Add files / folder | Ctrl + O / Ctrl + Shift + O |
 | Queue | Ctrl + L |
-| Cider browser | Ctrl + B |
+| Browse music | Ctrl + B |
 | Search the current panel | Ctrl + F |
 | Quick jump | Ctrl + K |
 | Select browser / upcoming queue tracks | Ctrl + A (track list focused) |
@@ -444,7 +453,7 @@ You can then delete the Spun source folder. Your music stays where it was. Prefe
 
 ## Troubleshooting and privacy
 
-- **Cider plays, but search or the queue fails:** check that its local API is enabled and Spun's token has the required permissions. Playback and API connections are separate.
+- **Cider plays, but search or the queue fails (Linux):** check that its local API is enabled and Spun's token has the required permissions. Playback and API connections are separate.
 - **Qt cannot load the `xcb` platform plugin on Ubuntu:** install `libxcb-cursor0`. If it still fails, run with `QT_DEBUG_PLUGINS=1` to identify other missing libraries.
 - **3D is unavailable:** install Qt Quick 3D and rebuild. Qt's software scenegraph backend does not support the 3D view; the regular player remains available.
 - **A font is missing:** install it, reopen Spun and select it again. An unavailable saved font falls back to the system font.
@@ -452,7 +461,7 @@ You can then delete the Spun source folder. Your music stays where it was. Prefe
 - **Gatekeeper blocks Spun on first launch:** this is expected for the ad-hoc-signed, non-notarised build. Approve it through **System Settings → Privacy & Security → Open Anyway** as described in [First launch on macOS](#first-launch-on-macos). If macOS reports the app is damaged, verify the download and its signature instead of removing quarantine.
 - **`objc[...] Class X is implemented in both` warnings on macOS:** appears when Homebrew's `qt` formula is installed and dyld is locating the second framework copy via a path that is not `LC_LOAD_DYLIB` (cause not fully understood — see [Build on macOS](#build-on-macos) for the diagnostics). The bundle's own binaries are clean — `sign-macos-bundle.sh` rewrites every `/opt/homebrew` reference and fails the build if any survive. Verify with `find build/Spun.app/Contents -type f -perm +111 -exec otool -L {} \; | grep '/opt/homebrew'` (no output = clean); if the bundle is clean but the warning still appears, file an issue with the output of `DYLD_PRINT_LIBRARIES=1 ./build/Spun.app/Contents/MacOS/Spun`.
 
-Spun does not ask for your Apple Music password. On macOS, Cider access tokens are stored in the login Keychain; older token files are migrated after a successful Keychain write. On Linux, the token is stored with owner-only file permissions in `~/.config/spun/cider-connection.json`. Preferences and local listening data stay in the platform's application configuration directory. Artwork and music metadata may be fetched during playback and browsing. Do not include tokens, private configuration, listening history or personal logs in issue reports.
+Spun does not ask for your Apple Music password. On Linux, the Cider token is stored with owner-only file permissions in `~/.config/spun/cider-connection.json`. Cider is disabled on macOS, so Spun neither stores nor reads Cider credentials or Cider pins/listening data there. Preferences and local listening data stay in the platform's application configuration directory. Artwork and music metadata may be fetched during playback and browsing. Do not include tokens, private configuration, listening history or personal logs in issue reports.
 
 ## Development
 
@@ -475,9 +484,9 @@ ctest --test-dir build --output-on-failure
 ctest --test-dir build --output-on-failure -E 'spun-desktop-media'
 ```
 
-The `-E 'spun-desktop-media'` exclusion is required because that test brings up a private D-Bus session, which Linux's `mpris` integration needs and macOS does not provide. All other tests run in offscreen mode on macOS.
+The `-E 'spun-desktop-media'` exclusion is required because that test brings up a private D-Bus session, which Linux's `mpris` integration needs and macOS does not provide. The four audio tests (`spun-youtube`, `spun-playback-and-ui`, `spun-remote-library`, `spun-immersive-media-ui`) use the native Cocoa QPA on macOS because the offscreen platform has no macOS multimedia backend; all other UI tests remain offscreen.
 
-Tests use temporary preferences and synthetic local API fixtures. Audio checks need a working user audio session, and API fixtures need permission to listen on loopback. Desktop-control tests use a private D-Bus session (Linux only). Diagnostics are separate from the normal player.
+Tests use temporary preferences and synthetic local API fixtures. Audio checks need a working user audio session (the four audio tests use native Cocoa rather than offscreen on macOS), and API fixtures need permission to listen on loopback. Desktop-control tests use a private D-Bus session (Linux only). Diagnostics are separate from the normal player.
 
 The registered YouTube test uses local fixtures and needs no network or provider runtime. Run `python3 tests/test_youtube.py` for helper parsing checks. After setting up the optional runtime, `./build/spun --test-youtube-live` checks anonymous browsing, playback, seeking and artwork against the live service with temporary settings. `./scripts/preview-youtube.sh` opens a separate local preview profile with Cider and desktop media registration disabled.
 
@@ -511,7 +520,7 @@ For the complete 3D interaction and Cider-fixture suites, run `SPUN_TEST_RENDERE
 
 For large imports, run `QT_QPA_PLATFORM=offscreen QT_QPA_PLATFORMTHEME= ./build/spun-import-test --stress`. This creates 20,000 temporary sparse WAV files representing 625 GiB of audio without allocating that much disk space, then removes them.
 
-`--inspect-cider` and `--inspect-library` inspect a live Cider connection without changing playback. The opt-in `--verify-cider-writes` changes playback, queue and audio settings and leaves song radio playing after restoring its temporary edits. Use a privately paired test profile with `--config /path/to/test/settings.ini`; never share its connection file or captured library data.
+On Linux, `--inspect-cider` and `--inspect-library` inspect a live Cider connection without changing playback. The opt-in `--verify-cider-writes` changes playback, queue and audio settings and leaves song radio playing after restoring its temporary edits. Use a privately paired test profile with `--config /path/to/test/settings.ini`; never share its connection file or captured library data.
 
 Run `python3 scripts/benchmark.py --output /tmp/spun-performance` for isolated performance comparisons. Offscreen results are not whole-desktop GPU measurements. `python3 scripts/make-demo.py` regenerates the original soundcheck after building and additionally requires FFmpeg.
 
@@ -529,9 +538,9 @@ Before submitting substantial code contributions, open an issue to discuss scope
 
 ## Known limitations
 
-- **macOS port is Apple Silicon only.** No Intel build is shipped; x86_64 macs are not supported. The macOS-specific gaps (no Developer ID / notarization by default and headless QtMultimedia in self-tests) are summarised in [macOS port status](#macos-port-status).
+- **macOS port is Apple Silicon only.** No Intel build is shipped; x86_64 macs are not supported. The macOS-specific gaps (Cider disabled, no Developer ID / notarization by default) are summarised in [macOS port status](#macos-port-status).
 - **Linux runtime dependencies.** Qt 6.8+ and TagLib 2.0+ must be installed before building; see [Install → Linux](#linux).
-- **Some ctest cases depend on platform features.** The real-audio parts of `spun-playback-and-ui`, the `spun-youtube` streamed-buffer checks, `spun-immersive-media-ui` and the `player->position() > 100` checks in `spun-remote-library` require a working audio output (PulseAudio / PipeWire on Linux, CoreAudio on macOS). The `keyringSaveRestoreAndForget` checks in `spun-jellyfin-protocol` / `spun-subsonic-protocol` use `secret-tool` (Linux only) and are skipped on macOS. `spun-desktop-media` is excluded from the macOS CTest run by design.
+- **Some ctest cases depend on platform features.** The real-audio parts of `spun-playback-and-ui`, the `spun-youtube` streamed-buffer checks, `spun-immersive-media-ui` and the `player->position() > 100` checks in `spun-remote-library` require a working audio output (PulseAudio / PipeWire on Linux, CoreAudio on macOS); on macOS those four tests use the native Cocoa QPA because the offscreen platform has no multimedia backend. The `keyringSaveRestoreAndForget` checks in `spun-jellyfin-protocol` / `spun-subsonic-protocol` use `secret-tool` (Linux only) and are skipped on macOS. `spun-desktop-media` is excluded from the macOS CTest run by design.
 
 ## License
 

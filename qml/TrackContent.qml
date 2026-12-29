@@ -52,7 +52,7 @@ Item {
             } }
             contentItem: SpunText {
                 maximumLineCount: 1
-                text: content.subtitle; color: content.artistLink && (artistButton.hovered || artistButton.visualFocus) ? content.app.accent : content.app.mutedInk
+                text: content.subtitle; color: content.artistLink && (artistButton.hovered || artistButton.visualFocus) ? content.app.accentText : content.app.mutedInk
                 font.family: SpunStyle.family; font.pixelSize: SpunStyle.caption; font.underline: content.artistLink && (artistButton.hovered || artistButton.visualFocus)
                 lineHeightMode: Text.FixedHeight; lineHeight: 16; elide: Text.ElideRight
                 verticalAlignment: Text.AlignTop

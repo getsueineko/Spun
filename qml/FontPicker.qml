@@ -56,7 +56,7 @@ Popup {
                 border.width: systemChoice.visualFocus ? 2 : 0; border.color: picker.app.accent
                 SpunStateLayer { anchors.fill: parent; radius: parent.radius; color: picker.app.ink; hovered: systemChoice.hovered; pressed: systemChoice.down; focused: systemChoice.visualFocus }
             }
-            Glyph { anchors.right: parent.right; anchors.rightMargin: 12; anchors.verticalCenter: parent.verticalCenter; visible: typography.selectedFamily.length === 0; name: "check"; ink: picker.app.accent }
+            Glyph { anchors.right: parent.right; anchors.rightMargin: 12; anchors.verticalCenter: parent.verticalCenter; visible: typography.selectedFamily.length === 0; name: "check"; ink: picker.app.accentText }
         }
         SpunText {
             id: missing
@@ -101,7 +101,7 @@ Popup {
                     border.width: row.highlighted || row.visualFocus ? 2 : 0; border.color: picker.app.accent
                     SpunStateLayer { anchors.fill: parent; radius: parent.radius; color: picker.app.ink; hovered: row.hovered; pressed: row.down; focused: row.highlighted || row.visualFocus }
                 }
-                Glyph { anchors.right: parent.right; anchors.rightMargin: 12; anchors.verticalCenter: parent.verticalCenter; visible: row.selected; name: "check"; ink: picker.app.accent }
+                Glyph { anchors.right: parent.right; anchors.rightMargin: 12; anchors.verticalCenter: parent.verticalCenter; visible: row.selected; name: "check"; ink: picker.app.accentText }
             }
             SpunText { anchors.centerIn: parent; visible: fonts.count === 0; text: "No matching fonts"; color: picker.app.mutedInk; font.pixelSize: SpunStyle.body }
         }

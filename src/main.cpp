@@ -46,9 +46,11 @@
 #include "macosappearance.h"
 #include "macosmenubar.h"
 #include "macosnowplaying.h"
+#include "macospaths.h"
 #include "typography.h"
 #include "cider.h"
 #include <QGuiApplication>
+#include <QStyleHints>
 #include <QFontDatabase>
 #include <QFontInfo>
 #include <QFont>
@@ -1772,6 +1774,7 @@ private:
 #endif
 
 int main(int argc, char **argv) {
+    SpunPaths::augmentProcessPath();
 #ifndef SPUN_DIAGNOSTICS
     // Keep the installed CLI checks available without mapping QtTest or test fixtures
     // into the music player. exec preserves arguments, signals, and exit status.
@@ -1871,6 +1874,11 @@ int main(int argc, char **argv) {
     if (parser.isSet("export-cover")) return Disc::fallbackArt().save(parser.value("export-cover")) ? 0 : 1;
     const bool test = parser.isSet("test-subsonic") || parser.isSet("test-jellyfin") || parser.isSet("test-youtube-live") || parser.isSet("test-youtube") || parser.isSet("test-performance") || parser.isSet("test-tx6") || parser.isSet("test-cd-deck") || parser.isSet("test-cassette-deck") || parser.isSet("test-turntable") || parser.isSet("test-recorder") || parser.isSet("test-artwork") || parser.isSet("test-3d-lighting") || parser.isSet("test-3d-ui") || parser.isSet("test-3d-library") || parser.isSet("test-media-ui") || parser.isSet("benchmark") || parser.isSet("test-import-ui") || parser.isSet("test-mask") || parser.isSet("test-appearance") || parser.isSet("self-test") || parser.isSet("smoke-live") || parser.isSet("test-library");
     if(test && qEnvironmentVariableIsSet("SPUN_TEST_SCREEN"))app.setDesktopFileName("spun-diagnostics");
+#ifdef Q_OS_MACOS
+    // macOS leaves non-list controls out of the Tab chain unless Full Keyboard
+    // Access is enabled; diagnostics exercise the app's all-controls contract.
+    if (test) QGuiApplication::styleHints()->setTabFocusBehavior(Qt::TabFocusAllControls);
+#endif
     if (!test && !parser.isSet("config") && !parser.isSet("isolated")) {
 #ifdef Q_OS_MACOS
         // macOS has no D-Bus session bus; use a per-bundle QLocalServer named
@@ -1976,12 +1984,20 @@ int main(int argc, char **argv) {
     youtube.transport()->setVinylAlbumMode(player.vinylAlbumMode());
     Tx6 tx6(&player,settings,!test || qEnvironmentVariableIsSet("SPUN_TEST_MIXER_OUTPUT"));
 #ifdef Q_OS_MACOS
-    const bool ciderKeychain = !test && !parser.isSet("isolated");
-#else
+    // Cider playback uses Linux's D-Bus MPRIS backend; disabled on macOS
+    // until a native backend exists. Use an empty connection path so legacy
+    // token, pins and listening storage are never read; keep the path in
+    // testMode so Cider fixtures keep working.
+    const bool ciderEnabled = false;
     const bool ciderKeychain = false;
+    const QString ciderConnectionPath = test ? QFileInfo(settings).absolutePath() + "/cider-connection.json" : QString();
+#else
+    const bool ciderEnabled = !test && !parser.isSet("isolated");
+    const bool ciderKeychain = false;
+    const QString ciderConnectionPath = QFileInfo(settings).absolutePath() + "/cider-connection.json";
 #endif
-    Cider cider(!test && !parser.isSet("isolated"),
-                QFileInfo(settings).absolutePath() + "/cider-connection.json",
+    Cider cider(ciderEnabled,
+                ciderConnectionPath,
                 QUrl("http://localhost:10767"), nullptr, ciderKeychain);
     Lyrics lyrics(&player, &cider);
     Library library(&cider);
